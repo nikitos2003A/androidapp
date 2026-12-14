@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+umask 077
+if [ "${1:-}" = init ]; then
+  if [ -f .env.deploy ]; then
+    echo "Edit .env.deploy to change the existing domain." >&2
+    exit 1
+  fi
+  domain=${2:-}
+  case "$domain" in
+    *[!A-Za-z0-9.-]*|.*|*.|'') echo "Expected a hostname, e.g. luma.example.org" >&2; exit 1;;
+    *.*) ;;
+    *) echo "Use a fully qualified domain name." >&2; exit 1;;
+  esac
+  printf 'LUMA_DOMAIN=%s\n' "$domain" > .env.deploy
+  if [ ! -f .env.server ]; then cp server.env.example .env.server; fi
+  chmod 600 .env.server
+  echo "Configuration created. Edit .env.server, then run sh deploy/luma start."
+  exit 0
+fi
+compose(){
+  docker compose -p luma --env-file .env.deploy -f compose.yaml -f compose.https.yaml "$@"
+}
+case "${1:-}" in
+  start) compose up -d --build --wait --wait-timeout 120 ;;
+  account) compose exec api sh /app/create-account.sh ;;
+  status) compose ps ;;
+  logs) compose logs --tail 60 ;;
+  stop) compose stop ;;
+  check) compose config -q ;;
+  *) echo "Usage: sh deploy/luma init DOMAIN | start | account | status | logs | stop | check" >&2;exit 1;;
+esac

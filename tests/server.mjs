@@ -92,3 +92,69 @@ test("Nyxos proxy", async (t) => {
   assert.equal((await send("chat", chat, "https://example.com")).status, 403);
   assert.equal(requests.length, count);
 });
+
+test("Health, persistent sessions and daily limits across restarts", async (t) => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "luma-test-"));
+  let server,
+    base,
+    session = "",
+    requests = 0;
+  const start = async (token) => {
+    server = createLumaServer({
+      database: join(dir, "test.sqlite"),
+      token,
+      chatLimit: 1,
+      imageLimit: 0,
+      request: async () => {
+        requests++;
+        return Response.json({ choices: [{ message: { content: "ok" } }] });
+      },
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    base = "http://127.0.0.1:" + server.address().port;
+  };
+  const stop = async () => {
+    server.close();
+    await once(server, "close");
+  };
+  t.after(async () => {
+    if (server.listening) await stop();
+    await rm(dir, { recursive: true });
+  });
+  const send = (path, input) =>
+    fetch(base + path, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + session,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(input),
+    });
+  const chat = { messages: [{ role: "user", content: "hi" }] };
+  await start("");
+  assert.deepEqual(await (await fetch(base + "/health")).json(), {
+    status: "ok",
+  });
+  const registration = await (
+    await send("/register", {
+      name: "Иван",
+      email: "demo@example.org",
+      password: "example-only",
+    })
+  ).json();
+  session = registration.session;
+  assert.equal((await send("/chat", chat)).status, 503);
+  await stop();
+  await start("test-only");
+  assert.equal((await (await send("/profile", {})).json()).user.name, "Иван");
+  assert.equal((await send("/chat", chat)).status, 200);
+  assert.equal((await send("/images", { prompt: "sky" })).status, 429);
+  await stop();
+  await start("test-only");
+  assert.equal((await send("/chat", chat)).status, 429);
+  assert.equal(requests, 1);
+});

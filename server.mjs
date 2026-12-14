@@ -1,5 +1,5 @@
 import { accounts } from "./accounts.mjs";
-// Local development proxy. Never bundle the provider key in Expo.
+// Keep provider credentials on the server.
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 const base = "https://api.nyxos.shop/v1";
@@ -10,6 +10,9 @@ export function createLumaServer({
   token = process.env.NYXOS_API_KEY,
   request = fetch,
   database = ":memory:",
+  publicSignup = process.env.LUMA_PUBLIC_SIGNUP === "true",
+  chatLimit = Number(process.env.LUMA_CHAT_DAILY ?? 100),
+  imageLimit = Number(process.env.LUMA_IMAGE_DAILY ?? 5),
 } = {}) {
   const users = accounts(database);
   const origin = process.env.WEB_ORIGIN || "http://localhost:8081";
@@ -25,6 +28,17 @@ export function createLumaServer({
       });
       res.end(JSON.stringify(data));
     }
+    if (req.method === "GET" && req.url === "/health")
+      return reply(200, { status: "ok" });
+    if (
+      req.method === "POST" &&
+      req.url === "/register" &&
+      !publicSignup &&
+      !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
+        req.socket.remoteAddress,
+      )
+    )
+      return reply(403);
     if (req.headers.origin && req.headers.origin !== origin) return reply(403);
     if (req.method === "OPTIONS") return reply(204);
     if (
@@ -100,6 +114,10 @@ export function createLumaServer({
           max_tokens: input.voice === true ? 350 : 1000,
         };
       }
+      if (
+        !users.reserve(image ? "image" : "chat", image ? imageLimit : chatLimit)
+      )
+        return reply(429, { error: "Daily request limit reached" });
       const response = await request(
         base + (image ? "/images/generations" : "/chat/completions"),
         {

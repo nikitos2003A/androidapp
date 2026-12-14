@@ -1,0 +1,18 @@
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    init: true
+    env_file: .env.server
+    environment:
+      HOST: 0.0.0.0
+      LUMA_DB: /data/luma.sqlite
+    volumes:
+      - accounts:/data
+    ports:
+      - "127.0.0.1:${LUMA_PORT:-8787}:8787"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+volumes:
+  accounts:

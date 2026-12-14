@@ -15,6 +15,20 @@ export function accounts(path) {
   const db = new DatabaseSync(path);
   db.exec(`CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE,name TEXT,salt TEXT,password BLOB);
  CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,owner TEXT REFERENCES users(id),expires INTEGER);`);
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS usage_daily(day TEXT,kind TEXT,calls INTEGER NOT NULL,PRIMARY KEY(day,kind))",
+  );
+  // A single atomic counter caps requests across all accounts, even after restart.
+  const increment =
+    db.prepare(`INSERT INTO usage_daily(day,kind,calls) VALUES(?,?,1)
+    ON CONFLICT(day,kind) DO UPDATE SET calls=calls+1 WHERE calls<?`);
+  function reserve(kind, limit) {
+    if (!Number.isSafeInteger(limit) || limit < 1) return false;
+    return (
+      increment.run(new Date().toISOString().slice(0, 10), kind, limit)
+        .changes === 1
+    );
+  }
   const limits = new Map();
   function lookup(req) {
     const raw = req.headers.authorization;
@@ -89,5 +103,5 @@ export function accounts(path) {
     }
     reply(200, { user });
   }
-  return { handle, lookup, close: () => db.close() };
+  return { handle, lookup, reserve, close: () => db.close() };
 }

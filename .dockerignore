@@ -1,0 +1,6 @@
+**
+!server.mjs
+!accounts.mjs
+!deploy/
+deploy/**
+!deploy/create-account.sh
