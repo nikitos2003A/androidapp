@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
       const model =
         input.model === "deepseek-v4.1-flash"
           ? input.model
-          : "claude-haiku-4-5-20251001";
+          : "claude-haiku-5-5";
       body = {
         model,
         stream: !input.voice,
