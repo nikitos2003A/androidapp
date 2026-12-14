@@ -6,14 +6,23 @@
     "plugins": [
       "expo-router",
       [
-        "expo-audio",
-        { "microphonePermission": "Allow Luma to record your voice question." }
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow Luma to hear your voice questions.",
+          "speechRecognitionPermission": "Convert your speech to text for the assistant."
+        }
       ]
     ],
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "ios": { "bundleIdentifier": "app.luma.assistant" },
-    "android": { "package": "app.luma.assistant" },
-    "web": { "bundler": "metro" }
+    "ios": {
+      "bundleIdentifier": "app.luma.assistant"
+    },
+    "android": {
+      "package": "app.luma.assistant"
+    },
+    "web": {
+      "bundler": "metro"
+    }
   }
 }

@@ -7,19 +7,24 @@ import React, {
 } from "react";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-export const api = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
-type Message = { role: "assistant" | "user"; content: string };
+import { api, post } from "./client";
+export { api };
+type Message = { role: "assistant" | "user"; content: string; error?: boolean };
 const first: Message[] = [
   { role: "assistant", content: "How can I assist you today?" },
 ];
 const Chat = createContext<{
   items: Message[];
   busy: boolean;
-  send: (q: string) => void;
+  send: (
+    q: string,
+    voice?: boolean,
+    signal?: AbortSignal,
+  ) => Promise<string | undefined>;
   clear: () => void;
-}>({ items: first, busy: false, send: () => {}, clear: () => {} });
+}>({ items: first, busy: false, send: async () => undefined, clear: () => {} });
 export const useChat = () => useContext(Chat);
-const key = "luma.history.1";
+const key = api ? "luma.live.1" : "luma.history.1";
 export const suggestions = [
   "🎵 Low fidelity Beats",
   "🎧 Nature & Ambient Sounds",
@@ -72,40 +77,58 @@ export function Conversation({ children }: React.PropsWithChildren) {
     wait(false);
     set(first);
   }
-  async function send(q: string) {
-    if (pending.current || !q.trim()) return;
+  async function send(q: string, voice = false, signal?: AbortSignal) {
+    if (signal?.aborted || pending.current || !q.trim()) return;
     const task = new AbortController();
     pending.current = task;
+    const abort = () => task.abort();
+    signal?.addEventListener("abort", abort);
     const list: Message[] = [...items.slice(-79), { role: "user", content: q }];
     set(list);
     wait(true);
-    router.navigate("/chat");
+    if (!voice) router.navigate("/chat");
     let answer = "";
-    const timeout = setTimeout(() => task.abort(), 45000);
+    const timeout = setTimeout(() => task.abort(), 60000);
     try {
       if (api) {
-        const res = await fetch(api + "/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: list.slice(-16) }),
-          signal: task.signal,
-        });
-        if (!res.ok) throw Error();
-        answer = (await res.json()).text;
+        const messages = list
+          .filter(
+            (m) =>
+              !m.error &&
+              !(m.role === "assistant" && m.content === first[0].content),
+          )
+          .slice(-16);
+        while (messages[0]?.role === "assistant") messages.shift();
+        const data = await post("/chat", { messages, voice }, task.signal);
+        if (!data.text?.trim()) throw Error("No reply received.");
+        answer = data.text;
       } else {
         await new Promise((r) => setTimeout(r, 450));
         answer = sample(q);
       }
-    } catch {
-      answer =
-        "Could not reach Luma. Please check the connection and try again.";
+    } catch (e) {
+      if (!signal?.aborted && pending.current === task) {
+        set([
+          ...list,
+          {
+            role: "assistant",
+            content: e instanceof Error ? e.message : "Request failed.",
+            error: true,
+          },
+        ]);
+      }
+      return;
     } finally {
       clearTimeout(timeout);
+      signal?.removeEventListener("abort", abort);
       if (pending.current === task) {
-        set([...list, { role: "assistant", content: answer }]);
         pending.current = null;
         wait(false);
-      }
+      } else answer = "";
+    }
+    if (answer && !signal?.aborted) {
+      set([...list, { role: "assistant", content: answer }]);
+      return answer;
     }
   }
   return ready ? (

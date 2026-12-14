@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import React from "react";
 import { View, ScrollView, useWindowDimensions } from "react-native";
 import {
@@ -28,6 +29,7 @@ const topics = [
   ["Inspiring novels", BookOpen, "#ffcb94"],
 ] as const;
 export default function Home() {
+  const router = useRouter();
   const { send, busy } = useChat(),
     { height, width } = useWindowDimensions();
   const [all, toggle] = React.useState(false);
@@ -67,7 +69,11 @@ export default function Home() {
               disabled={busy}
               label={q}
               key={q}
-              onPress={() => send(q)}
+              onPress={() =>
+                Icon === Image || Icon === Brush
+                  ? router.push("/image")
+                  : send(q)
+              }
               style={{
                 ...row,
                 paddingHorizontal: 12,

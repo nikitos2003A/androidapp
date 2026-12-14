@@ -11,8 +11,11 @@ export async function shareMessage(
   await navigator.share({ text: message });
 }
 
-export async function voiceForm(uri: string) {
-  const form = new FormData();
-  form.append("file", await (await fetch(uri)).blob(), "voice.webm");
-  return form;
+export async function exportImage(uri: string) {
+  const link = document.createElement("a");
+  link.href = uri;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.download = "Luma";
+  link.click();
 }

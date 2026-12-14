@@ -1,30 +1,69 @@
-const local = fetch;
-globalThis.fetch = async (url, options) => {
-  if (url.endsWith("/responses"))
-    return Response.json({
-      output: [{ content: [{ type: "output_text", text: "Hi" }] }],
-    });
-  if (options.body.get("file").size === 4)
-    return Response.json({ text: "Test" });
-  throw Error();
-};
-process.env.OPENAI_API_KEY = "mock";
-await import("../server.mjs");
-const data = new FormData();
-data.append("file", new Blob(["test"]), "test.webm");
-for (let [path, body, want] of [
-  [
-    "chat",
-    JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
-    "Hi",
-  ],
-  ["transcribe", data, "Test"],
-]) {
-  const response = await local("http://127.0.0.1:8787/" + path, {
-    method: "POST",
-    body,
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createLumaServer } from "../server.mjs";
+test("Nyxos proxy", async (t) => {
+  const requests = [];
+  let result,
+    status = 200;
+  const server = createLumaServer({
+    token: "test-only",
+    request: async (url, opts) => {
+      requests.push({
+        url,
+        headers: opts.headers,
+        body: JSON.parse(opts.body),
+      });
+      return Response.json(result, { status });
+    },
   });
-  if ((await response.json()).text !== want) throw Error(path);
-  console.log(path, "ok");
-}
-process.exit();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const send = (path, input, origin = "http://localhost:8081") =>
+    fetch("http://127.0.0.1:" + server.address().port + "/" + path, {
+      method: "POST",
+      headers: { origin, "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  const chat = { messages: [{ role: "user", content: "Привет" }] };
+  result = { choices: [{ message: { content: "Здравствуйте!" } }] };
+  assert.deepEqual(await (await send("chat", chat)).json(), {
+    text: "Здравствуйте!",
+  });
+  assert.equal(requests[0].url, "https://api.nyxos.shop/v1/chat/completions");
+  assert.equal(requests[0].headers.Authorization, "Bearer test-only");
+  assert.deepEqual(requests[0].body.messages.slice(1), chat.messages);
+  await send("chat", { ...chat, voice: true });
+  assert.match(requests[1].body.messages[0].content, /conversationally/);
+  result = { data: [{ b64_json: "iVBORw0KGgo=" }] };
+  assert.equal(
+    (await (await send("images", { prompt: "Sky" })).json()).uri,
+    "data:image/png;base64,iVBORw0KGgo=",
+  );
+  assert.equal(requests[2].url, "https://api.nyxos.shop/v1/images/generations");
+  assert.equal(requests[2].body.prompt, "Sky");
+  result = { data: [{ url: "https://example.com/image.png" }] };
+  assert.equal(
+    (await (await send("images", { prompt: "Sky" })).json()).uri,
+    result.data[0].url,
+  );
+  result = { data: [{ url: "file:///invalid" }] };
+  assert.equal((await send("images", { prompt: "Sky" })).status, 502);
+  for (const code of [401, 402, 403, 429, 500]) {
+    status = code;
+    result = { error: "hidden provider details" };
+    const response = await send("chat", chat);
+    assert.equal(response.status, status === 500 ? 502 : code);
+    assert.doesNotMatch(await response.text(), /hidden|test-only/);
+  }
+  const count = requests.length;
+  assert.equal(
+    (await send("chat", { messages: [{ role: "system", content: "no" }] }))
+      .status,
+    400,
+  );
+  assert.equal((await send("images", { prompt: "  " })).status, 400);
+  assert.equal((await send("chat", chat, "https://example.com")).status, 403);
+  assert.equal(requests.length, count);
+});

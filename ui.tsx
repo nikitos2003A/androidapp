@@ -179,6 +179,7 @@ export function Composer({
         }}
       >
         <TextInput
+          maxLength={8000}
           accessibilityLabel="Message"
           value={v}
           onChangeText={set}

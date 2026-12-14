@@ -1,43 +1,74 @@
-import { useNativeDriver, voiceForm } from "../platform/device";
-import React, { useEffect, useRef, useState } from "react";
-import { Animated, View, ScrollView, useWindowDimensions } from "react-native";
-import { Mic, Square, MessageSquare, X } from "lucide-react-native";
-import { useRouter } from "expo-router";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
-  useAudioRecorder,
-  RecordingPresets,
-  AudioModule,
-  setAudioModeAsync,
-} from "expo-audio";
+  Animated,
+  View,
+  ScrollView,
+  AppState,
+  useWindowDimensions,
+  Switch,
+} from "react-native";
+import { Mic, Square, MessageSquare, X, Volume2 } from "lucide-react-native";
+import { useRouter, useFocusEffect } from "expo-router";
+import {
+  ExpoSpeechRecognitionModule as recognizer,
+  useSpeechRecognitionEvent,
+} from "expo-speech-recognition";
+import * as Speech from "expo-speech";
 import { Screen, T, Header, Button, Orb, round, row, mint } from "../ui";
 import { api, useChat } from "../conversation";
-const example =
-  "Hi, play my favorite playlist to accompany me while studying my assignments.";
+import { useNativeDriver } from "../platform/device";
+
+type Phase = "Ready" | "Starting" | "Listening" | "Thinking" | "Speaking";
 export default function Voice() {
   const r = useRouter(),
     { send, busy } = useChat();
-  const [active, toggle] = useState(false),
-    [waiting, wait] = useState(false),
-    [phrase, set] = useState(api ? "" : example);
+  const [phase, change] = useState<Phase>("Ready"),
+    [lang, language] = useState("ru-RU"),
+    [auto, toggle] = useState(false);
+  const [phrase, set] = useState(""),
+    [reply, show] = useState(""),
+    [error, warn] = useState("");
+  const current = useRef<Phase>("Ready"),
+    generation = useRef(0),
+    last = useRef(""),
+    handsFree = useRef(false);
+  const pending = useRef<AbortController | null>(null);
   const pulse = useRef(new Animated.Value(0)).current;
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const size = Math.min(211, useWindowDimensions().height * 0.25);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      if (api)
-        setAudioModeAsync({ allowsRecording: false }).catch(console.warn);
-    };
-  }, []);
+  const size = Math.min(190, useWindowDimensions().height * 0.22);
+  const active = phase === "Listening" || phase === "Speaking";
+  function transition(p: Phase) {
+    current.current = p;
+    change(p);
+  }
+  function cancel() {
+    ++generation.current;
+    pending.current?.abort();
+    pending.current = null;
+    const was = current.current;
+    transition("Ready");
+    handsFree.current = false;
+    toggle(false);
+    if (was === "Listening") recognizer.abort();
+    if (was === "Speaking") void Speech.stop();
+  }
+  useFocusEffect(
+    useCallback(() => {
+      const sub = AppState.addEventListener("change", (s) => {
+        if (s === "background") cancel();
+      });
+      return () => {
+        sub.remove();
+        cancel();
+      };
+    }, []),
+  );
   useEffect(() => {
     const a = Animated.loop(
       Animated.sequence(
         [1, 0].map((toValue) =>
           Animated.timing(pulse, {
             toValue,
-            duration: active ? 500 : 1600,
+            duration: active ? 480 : 1450,
             useNativeDriver,
           }),
         ),
@@ -45,169 +76,238 @@ export default function Voice() {
     );
     a.start();
     return () => a.stop();
-  }, [active]);
-  async function record() {
-    if (!api) {
-      toggle(!active);
-      return;
-    }
-    wait(true);
+  }, [active, pulse]);
+  function fail(message: string) {
+    cancel();
+    warn(message);
+  }
+  async function listen() {
+    if (current.current !== "Ready") return;
+    const id = ++generation.current;
+    transition("Starting");
+    warn("");
+    set("");
+    show("");
+    last.current = "";
     try {
-      if (!active) {
-        if (!(await AudioModule.requestRecordingPermissionsAsync()).granted) {
-          set("Allow microphone access to record.");
-          return;
-        }
-        if (!alive.current) return;
-        await setAudioModeAsync({
-          allowsRecording: true,
-          playsInSilentMode: true,
-        });
-        await recorder.prepareToRecordAsync();
-        recorder.record();
-        toggle(true);
-        set("");
-      } else {
-        await recorder.stop();
-        toggle(false);
-        await setAudioModeAsync({ allowsRecording: false });
-        const uri = recorder.uri;
-        if (!uri) throw Error();
-        const form = await voiceForm(uri);
-        const res = await fetch(api + "/transcribe", {
-          method: "POST",
-          body: form,
-        });
-        if (!res.ok) throw Error();
-        const { text } = await res.json();
-        if (!text?.trim()) throw Error();
-        set(text);
-      }
+      if (!recognizer.isRecognitionAvailable())
+        return fail(
+          "Speech recognition is unavailable. Try a supported device or use text chat.",
+        );
+      const permission = await recognizer.requestPermissionsAsync();
+      if (id !== generation.current) return;
+      if (!permission.granted)
+        return fail("Allow microphone and speech recognition in Settings.");
+      transition("Listening");
+      recognizer.start({ lang, interimResults: true, continuous: false });
     } catch {
-      toggle(false);
-      set("Recording unavailable. Please try again.");
-    } finally {
-      wait(false);
+      if (id === generation.current)
+        fail("Could not start speech recognition.");
     }
   }
-  const valid =
-    phrase &&
-    !["Allow microphone", "Recording unavailable"].some((t) =>
-      phrase.startsWith(t),
-    );
+  function speak(text: string) {
+    const id = ++generation.current;
+    transition("Speaking");
+    try {
+      Speech.speak(text, {
+        language: /[а-яё]/i.test(text) ? "ru-RU" : "en-US",
+        onDone: () => {
+          if (id !== generation.current) return;
+          transition("Ready");
+          if (handsFree.current)
+            setTimeout(() => {
+              if (handsFree.current && id === generation.current) void listen();
+            }, 400);
+        },
+        onError: () => {
+          if (id === generation.current)
+            fail("Playback failed. Try another system voice.");
+        },
+        onStopped: () => {
+          if (id === generation.current) cancel();
+        },
+      });
+    } catch {
+      fail("Playback is unavailable.");
+    }
+  }
+  useSpeechRecognitionEvent("result", (event) => {
+    if (current.current !== "Listening") return;
+    const text = event.results[0]?.transcript.trim();
+    if (text) {
+      last.current = text;
+      set(text);
+    }
+  });
+  useSpeechRecognitionEvent("error", (e) => {
+    if (current.current === "Listening")
+      fail(
+        e.error === "no-speech"
+          ? "No speech detected. Tap to try again."
+          : "Recognition failed. Check permissions and connection.",
+      );
+  });
+  useSpeechRecognitionEvent("end", () => {
+    if (current.current !== "Listening") return;
+    const q = last.current;
+    if (!q) return fail("No speech detected. Tap to try again.");
+    const id = generation.current;
+    transition("Thinking");
+    pending.current = new AbortController();
+    void send(q, true, pending.current.signal).then((answer) => {
+      if (id !== generation.current) return;
+      if (!answer) return fail("No answer received. Check chat for details.");
+      show(answer);
+      speak(answer);
+    });
+  });
+  const ready = phase === "Ready";
   return (
     <Screen>
       <Header />
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
+          paddingHorizontal: 24,
           alignItems: "center",
           justifyContent: "space-evenly",
-          gap: 20,
-          paddingHorizontal: 24,
+          gap: 18,
         }}
       >
-        <View style={{ alignItems: "center", gap: 20 }}>
-          <Animated.View
-            style={{
-              transform: [
-                {
-                  scale: pulse.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.95, active ? 1.08 : 1.02],
-                  }),
-                },
-              ],
-            }}
-          >
-            <Orb size={size} />
-          </Animated.View>
-          <T color={mint} size={20}>
-            {waiting
-              ? "Please wait…"
-              : !api
-                ? active
-                  ? "Demo · Listening animation"
-                  : "Demo · Sample request"
-                : active
-                  ? "Luma is listening…"
-                  : valid
-                    ? "Ready to send"
-                    : "Tap the mic to speak"}
-          </T>
+        <View style={row}>
+          {["ru-RU", "en-US"].map((l) => (
+            <Button
+              key={l}
+              disabled={!ready}
+              label={l}
+              onPress={() => language(l)}
+              style={{
+                paddingHorizontal: 18,
+                paddingVertical: 9,
+                backgroundColor: l === lang ? "#207e71" : "#ffffff15",
+              }}
+            >
+              <T>{l === "ru-RU" ? "Русский" : "English"}</T>
+            </Button>
+          ))}
         </View>
-        <T size={23} style={{ textAlign: "center", lineHeight: 30 }}>
-          {phrase ||
-            (active
-              ? "Tap stop to transcribe."
-              : "Record a question for Luma.")}
+        <Animated.View
+          style={{
+            transform: [
+              {
+                scale: pulse.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.95, active ? 1.06 : 1.02],
+                }),
+              },
+            ],
+          }}
+        >
+          <Orb size={size} />
+        </Animated.View>
+        <T color={mint} size={19}>
+          {api ? "" : "Demo · "}
+          {phase}
         </T>
+        <T
+          size={reply ? 16 : 21}
+          color={reply ? "#c6d9db" : "white"}
+          style={{ textAlign: "center" }}
+        >
+          {phrase ||
+            (phase === "Listening"
+              ? "Speak now…"
+              : "Tap the mic to ask a question.")}
+        </T>
+        {!!reply && (
+          <T size={20} style={{ textAlign: "center" }}>
+            {reply}
+          </T>
+        )}
+        {!!error && <T color="#ffbebb">{error}</T>}
         <View
           style={{ ...row, width: "100%", justifyContent: "space-between" }}
         >
           <Button
-            disabled={active || waiting || busy}
             label="Open chat"
             style={round}
-            onPress={() => r.navigate("/chat")}
+            onPress={() => {
+              cancel();
+              r.navigate("/chat");
+            }}
           >
             <MessageSquare color="white" size={20} />
           </Button>
           <View
             style={{
-              width: 154,
-              height: 154,
-              alignItems: "center",
-              justifyContent: "center",
+              borderRadius: 70,
+              padding: 12,
+              borderWidth: 1,
+              borderColor: "#5deaca55",
             }}
           >
-            {[106, 130, 154].map((d, i) => (
-              <Animated.View
-                key={d}
-                style={{
-                  position: "absolute",
-                  width: d,
-                  height: d,
-                  borderRadius: d,
-                  borderColor: mint,
-                  borderWidth: 1,
-                  opacity: pulse.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.21 - i * 0.06, 0.55 - i * 0.14],
-                  }),
-                }}
-              />
-            ))}
             <Button
-              label={active ? "Stop" : "Microphone"}
-              disabled={waiting}
-              onPress={record}
-              style={{ width: 86, height: 86, backgroundColor: "#20a48e" }}
+              label={ready ? "Microphone" : "Stop"}
+              disabled={ready && busy}
+              onPress={() => {
+                if (ready) void listen();
+                else if (phase === "Listening") {
+                  handsFree.current = false;
+                  toggle(false);
+                  recognizer.stop();
+                } else cancel();
+              }}
+              style={{
+                width: 84,
+                height: 84,
+                borderRadius: 42,
+                backgroundColor: "#20a48e",
+              }}
             >
-              {active ? (
-                <Square color="white" fill="white" />
-              ) : (
+              {ready ? (
                 <Mic color="white" size={34} />
+              ) : (
+                <Square color="white" fill="white" />
               )}
             </Button>
           </View>
-          <Button label="Close" style={round} onPress={() => r.dismissTo("/")}>
+          <Button
+            label="Close"
+            style={round}
+            onPress={() => {
+              cancel();
+              r.dismissTo("/");
+            }}
+          >
             <X color="white" />
           </Button>
         </View>
-        {valid && !active && !waiting && (
+        {ready && !!reply && (
           <Button
-            disabled={busy}
-            label="Send to chat"
-            style={{ padding: 12, paddingHorizontal: 24 }}
-            onPress={() => {
-              r.back();
-              send(phrase);
-            }}
+            label="Replay"
+            style={{ ...row, padding: 10 }}
+            onPress={() => speak(reply)}
           >
-            <T>Send to chat</T>
+            <Volume2 color="white" size={18} />
+            <T>Replay</T>
           </Button>
         )}
+        <View style={row}>
+          <T>Hands-free</T>
+          <Switch
+            accessibilityLabel="Hands-free"
+            value={auto}
+            onValueChange={(v) => {
+              handsFree.current = v;
+              toggle(v);
+            }}
+          />
+        </View>
+        <T size={13} color="#c0cbcf" style={{ textAlign: "center" }}>
+          {auto ? "The mic restarts after each reply. " : ""}Speech uses your
+          device’s recognition service.{" "}
+          {api ? "Text is sent to Nyxos." : "Replies are simulated."}
+        </T>
       </ScrollView>
     </Screen>
   );

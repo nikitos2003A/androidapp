@@ -10,13 +10,17 @@ export async function shareMessage(
   await Share.share({ message });
 }
 
-export async function voiceForm(uri: string) {
-  const form = new FormData();
-  // React Native accepts file descriptors, while the DOM declaration expects a Blob.
-  form.append("file", {
-    uri,
-    name: "voice.m4a",
-    type: "audio/mp4",
-  } as unknown as Blob);
-  return form;
+import { File, Paths } from "expo-file-system";
+import { shareAsync, isAvailableAsync } from "expo-sharing";
+export async function exportImage(uri: string) {
+  if (!(await isAvailableAsync())) throw Error("Sharing unavailable");
+  const ext = uri.startsWith("data:image/jpeg")
+    ? "jpg"
+    : uri.startsWith("data:image/webp")
+      ? "webp"
+      : "png";
+  const file = new File(Paths.cache, "luma-" + Date.now() + "." + ext);
+  if (uri.startsWith("https://")) await File.downloadFileAsync(uri, file);
+  else file.write(uri.split(",")[1], { encoding: "base64" });
+  await shareAsync(file.uri);
 }
