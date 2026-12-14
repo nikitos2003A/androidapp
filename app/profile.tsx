@@ -1,3 +1,4 @@
+import { models } from "../client";
 import React, { useState } from "react";
 import { View, ScrollView, TextInput, Switch } from "react-native";
 import { Check, UserRound, LogOut } from "lucide-react-native";
@@ -5,10 +6,11 @@ import { Button, Screen, Header, T, glass, mint, row } from "../ui";
 import { useAccount } from "../account";
 import { useChat } from "../conversation";
 export default function Profile() {
-  const { user, prefs, t, account, address, update } = useAccount();
+  const { user, prefs, t, account, update } = useAccount();
   const { clear } = useChat();
   const [name, setName] = useState(user?.name || prefs.guest),
-    [url, setUrl] = useState(prefs.address),
+    [reset, recover] = useState(false),
+    [code, otp] = useState(""),
     [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
     [register, choose] = useState(false),
@@ -39,26 +41,31 @@ export default function Profile() {
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
       say(
-        code === "401"
+        code === "confirm"
           ? t(
-              "Check your email and password or sign in again.",
-              "Проверьте почту и пароль или войдите заново.",
+              "Confirm your email, then sign in.",
+              "Подтвердите почту по ссылке из письма и войдите.",
             )
-          : code === "409"
-            ? t("Email already in use.", "Эта почта уже зарегистрирована.")
-            : code === "url"
-              ? t("Use an HTTPS address.", "Введите адрес с HTTPS.")
-              : code === "400"
-                ? t(
-                    "Check name, email and password (8–128 characters).",
-                    "Проверьте имя, почту и пароль (8–128 символов).",
-                  )
-                : code === "429"
-                  ? t("Try again in a minute.", "Попробуйте через минуту.")
-                  : t(
-                      "Server unavailable.",
-                      "Не удалось подключиться к серверу.",
-                    ),
+          : code === "401"
+            ? t(
+                "Check your email and password or sign in again.",
+                "Проверьте почту и пароль или войдите заново.",
+              )
+            : code === "409"
+              ? t("Email already in use.", "Эта почта уже зарегистрирована.")
+              : code === "url"
+                ? t("Use an HTTPS address.", "Введите адрес с HTTPS.")
+                : code === "400"
+                  ? t(
+                      "Check name, email and password (8–128 characters).",
+                      "Проверьте имя, почту и пароль (8–128 символов).",
+                    )
+                  : code === "429"
+                    ? t("Try again in a minute.", "Попробуйте через минуту.")
+                    : t(
+                        "Server unavailable.",
+                        "Не удалось подключиться к серверу.",
+                      ),
       );
     } finally {
       wait(false);
@@ -128,6 +135,20 @@ export default function Profile() {
           </T>
         )}
         <View style={card}>
+          <T color={mint}>{t("Chat model", "Модель чата")}</T>
+          {models.map((m, i) => (
+            <Button
+              key={m}
+              label={m}
+              onPress={() => update({ model: m })}
+              style={{
+                padding: 12,
+                backgroundColor: prefs.model === m ? "#168471" : glass,
+              }}
+            >
+              <T>{i ? "DeepSeek Flash" : "Claude Haiku"}</T>
+            </Button>
+          ))}
           <T bold size={19}>
             {t("Settings", "Настройки")}
           </T>
@@ -152,7 +173,7 @@ export default function Profile() {
           </View>
           <View style={row}>
             <T style={{ flex: 1 }}>
-              {t("Save chat on device", "Сохранять чат на устройстве")}
+              {t("Save chat history", "Сохранять историю")}
             </T>
             <Switch
               accessibilityLabel={t("Save history", "Сохранять историю")}
@@ -162,8 +183,8 @@ export default function Profile() {
           </View>
           <T color="#bdcad4" size={13}>
             {t(
-              "Turning this off removes the saved copy of this chat.",
-              "При отключении сохранённая копия этого чата удалится.",
+              "Signed-in history syncs across devices. Turning this off pauses sync. Clear chat to delete cloud history.",
+              "После входа история синхронизируется. Отключение приостанавливает синхронизацию. Чтобы удалить облачную копию, очистите чат.",
             )}
           </T>
           <Button
@@ -198,44 +219,21 @@ export default function Profile() {
         </View>
         {!user && (
           <View style={card}>
-            <T bold size={19}>
-              {t("Luma server", "Сервер Luma")}
-            </T>
-            <T color="#bdcad4" size={14}>
+            <T color={mint}>Supabase Auth</T>
+            <T size={14} color="#c0cbcf">
               {t(
-                "Use a trusted Luma server for accounts and AI. Leave blank for demo.",
-                "Для входа и ИИ укажите доверенный сервер Luma. Для демо оставьте поле пустым.",
+                "Sign in with your existing account or register.",
+                "Войдите с существующей учётной записью или зарегистрируйтесь.",
               )}
             </T>
-            <TextInput
-              style={field}
-              accessibilityLabel="URL"
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholderTextColor="#b6c1cc"
-              placeholder="https://…"
-              value={url}
-              onChangeText={setUrl}
-            />
-            <Button
-              label={t("Apply", "Применить")}
-              style={action}
-              disabled={busy}
-              onPress={() =>
-                run(async () => {
-                  await address(url);
-                  setPassword("");
-                })
-              }
-            >
-              <T>{t("Apply", "Применить")}</T>
-            </Button>
             {!!prefs.address && (
               <>
                 <T bold size={19}>
-                  {register
-                    ? t("Register", "Регистрация")
-                    : t("Sign in", "Вход")}
+                  {reset
+                    ? t("New password", "Новый пароль")
+                    : register
+                      ? t("Register", "Регистрация")
+                      : t("Sign in", "Вход")}
                 </T>
                 <TextInput
                   style={field}
@@ -257,6 +255,15 @@ export default function Profile() {
                     onChangeText={setName}
                   />
                 )}
+                {reset && (
+                  <TextInput
+                    style={field}
+                    placeholderTextColor="#b6c1cc"
+                    placeholder={t("Email recovery code", "Код из письма")}
+                    value={code}
+                    onChangeText={otp}
+                  />
+                )}
                 <TextInput
                   secureTextEntry
                   style={field}
@@ -271,17 +278,21 @@ export default function Profile() {
                 <Button
                   label={t("Continue", "Продолжить")}
                   style={action}
-                  disabled={
-                    busy || url.trim().replace(/\/+$/, "") !== prefs.address
-                  }
+                  disabled={busy}
                   onPress={() =>
                     run(async () => {
-                      await account(register ? "register" : "login", {
-                        email: email.trim(),
-                        password,
-                        name: name.trim(),
-                      });
+                      await account(
+                        reset ? "recover" : register ? "register" : "login",
+                        {
+                          code,
+                          email: email.trim(),
+                          password,
+                          name: name.trim(),
+                        },
+                      );
                       setPassword("");
+                      recover(false);
+                      otp("");
                     })
                   }
                 >
@@ -291,16 +302,40 @@ export default function Profile() {
                   label={t("Switch mode", "Сменить режим")}
                   style={{ padding: 12 }}
                   onPress={() => {
-                    choose(!register);
+                    choose(reset ? false : !register);
+                    recover(false);
                     say("");
                   }}
                 >
                   <T>
-                    {register
-                      ? t("I have an account", "Уже есть аккаунт")
-                      : t("Create account", "Создать аккаунт")}
+                    {reset
+                      ? t("Back to login", "Назад ко входу")
+                      : register
+                        ? t("I have an account", "Уже есть аккаунт")
+                        : t("Create account", "Создать аккаунт")}
                   </T>
                 </Button>
+                {!register && (
+                  <Button
+                    disabled={busy}
+                    style={{ padding: 12 }}
+                    label={t("Reset password", "Восстановить пароль")}
+                    onPress={() =>
+                      run(async () => {
+                        await account("reset", { email: email.trim() });
+                        setPassword("");
+                        recover(true);
+                      })
+                    }
+                  >
+                    <T>
+                      {t(
+                        "Send recovery email",
+                        "Получить письмо для восстановления",
+                      )}
+                    </T>
+                  </Button>
+                )}
                 {!!notice && <T color={mint}>{notice}</T>}
               </>
             )}

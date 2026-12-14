@@ -1,27 +1,15 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { Platform } from "react-native";
+import React, { createContext, useState, useEffect, useContext } from "react";
+import { AppState, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import * as SecureStore from "expo-secure-store";
-import { api, connect, setToken, accountRequest } from "./client";
+import { api, db, models } from "./client";
 type User = { id: string; name: string; email: string };
-const sessionKey = "luma.session";
-const vault =
-  Platform.OS === "web"
-    ? {
-        get: () => Promise.resolve(sessionStorage.getItem(sessionKey)),
-        put: (s: string) =>
-          s
-            ? sessionStorage.setItem(sessionKey, s)
-            : sessionStorage.removeItem(sessionKey),
-      }
-    : {
-        get: () => SecureStore.getItemAsync(sessionKey),
-        put: (s: string) =>
-          s
-            ? SecureStore.setItemAsync(sessionKey, s)
-            : SecureStore.deleteItemAsync(sessionKey),
-      };
-const defaults = { ru: true, history: true, guest: "", address: api || "" };
+const defaults = {
+  ru: true,
+  history: true,
+  guest: "",
+  address: api,
+  model: models[0],
+};
 function useStore() {
   const [prefs, set] = useState(defaults),
     [user, identify] = useState<User | null>(null),
@@ -31,78 +19,112 @@ function useStore() {
     set((p) => ({ ...p, ...patch }));
   }
   useEffect(() => {
+    let active = true;
     async function boot() {
       const saved = await AsyncStorage.getItem("luma.preferences");
-      const settings = saved ? { ...defaults, ...JSON.parse(saved) } : defaults;
-      set(settings);
-      connect(settings.address);
-      const raw = await vault.get();
-      if (!raw || !settings.address) return;
-      const { address, session } = JSON.parse(raw);
-      if (address !== settings.address) return;
-      setToken(session);
-      try {
-        const data = await accountRequest("profile", {});
-        identify(data.user);
-      } catch {
-        setToken("");
-      }
+      if (saved) set({ ...defaults, ...JSON.parse(saved), address: api });
+      const {
+        data: { session },
+      } = await db.auth.getSession();
+      if (session && active) await load(session.user);
     }
+    const {
+      data: { subscription },
+    } = db.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") identify(null);
+    });
+    const sub = AppState.addEventListener("change", (s) => {
+      if (Platform.OS !== "web")
+        s === "active" ? db.auth.startAutoRefresh() : db.auth.stopAutoRefresh();
+    });
     boot()
       .catch(() => {})
       .finally(() => init(true));
+    return () => {
+      active = false;
+      sub.remove();
+      subscription.unsubscribe();
+    };
   }, []);
   useEffect(() => {
     if (ready)
       void AsyncStorage.setItem("luma.preferences", JSON.stringify(prefs));
   }, [ready, prefs]);
+  async function load(u: {
+    id: string;
+    email?: string;
+    user_metadata: Record<string, unknown>;
+  }) {
+    const { data, error } = await db
+      .from("luma_profiles")
+      .select("name")
+      .eq("user_id", u.id)
+      .maybeSingle();
+    if (error) throw error;
+    const name =
+      data?.name ||
+      String(
+        u.user_metadata.luma_name || u.email?.split("@")[0] || "Luma",
+      ).slice(0, 32);
+    if (!data) await db.from("luma_profiles").insert({ user_id: u.id, name });
+    identify({ id: u.id, email: u.email || "", name });
+  }
   async function account(
-    action: "register" | "login" | "profile" | "logout",
+    action: "register" | "login" | "profile" | "logout" | "reset" | "recover",
     values: Record<string, string> = {},
   ) {
+    const { email, password, name, code } = values;
     if (action === "logout") {
-      try {
-        await accountRequest(action, {});
-      } finally {
-        setToken("");
-        identify(null);
-        await vault.put("");
-      }
+      const { error } = await db.auth.signOut({ scope: "local" });
+      if (error) throw error;
+      identify(null);
       return;
     }
-    const data = await accountRequest(action, values);
-    if (data.session) {
-      await vault.put(
-        JSON.stringify({ address: prefs.address, session: data.session }),
-      );
-      setToken(data.session);
+    if (action === "profile") {
+      if (!name || !user) throw Error("400");
+      const { error } = await db
+        .from("luma_profiles")
+        .upsert({ user_id: user.id, name });
+      if (error) throw error;
+      identify({ ...user, name });
+      return;
     }
-    identify(data.user);
+    if (!email || !email.includes("@")) throw Error("400");
+    if (action === "reset") {
+      const { error } = await db.auth.resetPasswordForEmail(email);
+      if (error) throw Error(String(error.status));
+      return;
+    }
+    if (password.length < 8 || (action === "register" && !name))
+      throw Error("400");
+    if (action === "recover") {
+      const { error } = await db.auth.verifyOtp({
+        email,
+        token: code,
+        type: "recovery",
+      });
+      if (error) throw Error("401");
+      const result = await db.auth.updateUser({ password });
+      await db.auth.signOut({ scope: "local" });
+      if (result.error) throw Error("400");
+      return;
+    }
+    const { data, error } =
+      action === "register"
+        ? await db.auth.signUp({
+            email,
+            password,
+            options: { data: { luma_name: name } },
+          })
+        : await db.auth.signInWithPassword({ email, password });
+    if (error)
+      throw Error(
+        error.status === 429 ? "429" : action === "login" ? "401" : "400",
+      );
+    if (!data.session) throw Error("confirm");
+    await load(data.session.user);
   }
-  async function address(s: string) {
-    if (user) throw Error("logout");
-    const url = s.trim().replace(/\/+$/, "");
-    if (
-      url &&
-      !/^https:\/\/[^\s/?#@]+(\/[^\s?#]*)?$|^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d+)?$/.test(
-        url,
-      )
-    )
-      throw Error("url");
-    await vault.put("");
-    connect(url);
-    update({ address: url });
-  }
-  return {
-    prefs,
-    update,
-    user,
-    account,
-    ready,
-    t,
-    address,
-    live: !!user && !!prefs.address,
-  };
+  return { prefs, update, user, ready, account, t, live: !!user };
 }
 const Context = createContext<ReturnType<typeof useStore> | null>(null);
 export const useAccount = () => useContext(Context)!;

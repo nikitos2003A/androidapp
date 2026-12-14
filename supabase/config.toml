@@ -1,0 +1,3 @@
+[functions.luma]
+# Authenticate in the function via auth.getUser for both symmetric and asymmetric JWTs.
+verify_jwt = false

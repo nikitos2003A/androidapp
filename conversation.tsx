@@ -8,7 +8,7 @@ import React, {
 } from "react";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { post } from "./client";
+import { db, post } from "./client";
 type Message = { role: "assistant" | "user"; content: string; error?: boolean };
 const first: Message[] = [
   { role: "assistant", content: "How can I assist you today?" },
@@ -16,13 +16,20 @@ const first: Message[] = [
 const Chat = createContext<{
   items: Message[];
   busy: boolean;
+  syncError: boolean;
   send: (
     q: string,
     voice?: boolean,
     signal?: AbortSignal,
   ) => Promise<string | undefined>;
   clear: () => void;
-}>({ items: first, busy: false, send: async () => undefined, clear: () => {} });
+}>({
+  items: first,
+  syncError: false,
+  busy: false,
+  send: async () => undefined,
+  clear: () => {},
+});
 export const useChat = () => useContext(Chat);
 
 export const suggestions = [
@@ -78,34 +85,100 @@ export function Conversation({ children }: React.PropsWithChildren) {
     [ready, init] = useState(false),
     [busy, wait] = useState(false);
   const pending = useRef<AbortController | null>(null);
-  useEffect(() => {
-    if (!prefs.history) {
-      init(true);
-      return;
-    }
-    AsyncStorage.getItem(key)
-      .then((s) => {
-        if (s) {
-          const list = JSON.parse(s);
-          if (Array.isArray(list) && list.length) set(list);
-        }
+  const [syncError, fail] = useState(false);
+  const version = useRef(0);
+  const queue = useRef(Promise.resolve());
+  function save(messages: Message[], force = false) {
+    if (!user || (!prefs.history && !force)) return;
+    const id = user.id;
+    ++version.current;
+    queue.current = queue.current
+      .then(async () => {
+        const { error } = await db
+          .from("luma_dialogs")
+          .upsert({ user_id: id, messages: messages.slice(-80) });
+        fail(!!error);
       })
-      .catch(console.warn)
-      .finally(() => init(true));
-  }, []);
+      .catch(() => fail(true));
+  }
   useEffect(() => {
+    let alive = true;
+    let loaded = false;
+    async function read() {
+      const v = version.current;
+      try {
+        if (!prefs.history) return;
+        if (user) {
+          const { data, error } = await db
+            .from("luma_dialogs")
+            .select("messages")
+            .eq("user_id", user.id)
+            .maybeSingle();
+          if (error) throw error;
+          if (alive && v === version.current && !pending.current) {
+            const list = data?.messages;
+            if (!loaded || list)
+              set(Array.isArray(list) && list.length ? list : first);
+            fail(false);
+          }
+        } else if (!loaded) {
+          const raw = await AsyncStorage.getItem(key);
+          if (raw && alive) set(JSON.parse(raw));
+        }
+      } catch {
+        if (alive) fail(true);
+      } finally {
+        if (alive) {
+          loaded = true;
+          init(true);
+        }
+      }
+    }
+    void read();
+    const channel =
+      user && prefs.history
+        ? db
+            .channel("chat-" + user.id)
+            .on(
+              "postgres_changes",
+              {
+                event: "*",
+                schema: "public",
+                table: "luma_dialogs",
+                filter: "user_id=eq." + user.id,
+              },
+              () => void read(),
+            )
+            .subscribe((state) => {
+              if (state === "SUBSCRIBED") void read();
+            })
+        : null;
+    return () => {
+      alive = false;
+      if (channel) void db.removeChannel(channel);
+    };
+  }, [key, prefs.history]);
+  useEffect(() => {
+    if (user) return;
     if (!prefs.history) {
       void AsyncStorage.removeItem(key);
       return;
     }
-    if (ready)
-      AsyncStorage.setItem(key, JSON.stringify(items)).catch(console.warn);
+    if (ready) void AsyncStorage.setItem(key, JSON.stringify(items));
   }, [ready, items, prefs.history]);
+  useEffect(
+    () => () => {
+      pending.current?.abort();
+      pending.current = null;
+    },
+    [],
+  );
   function clear() {
     pending.current?.abort();
     pending.current = null;
     wait(false);
     set(first);
+    save([], true);
   }
   async function send(q: string, voice = false, signal?: AbortSignal) {
     if (signal?.aborted || pending.current || !q.trim()) return;
@@ -129,7 +202,15 @@ export function Conversation({ children }: React.PropsWithChildren) {
           )
           .slice(-16);
         while (messages[0]?.role === "assistant") messages.shift();
-        const data = await post("/chat", { messages, voice }, task.signal);
+        const data = await post(
+          "/chat",
+          { messages, voice, model: prefs.model },
+          task.signal,
+          (partial) => {
+            if (pending.current === task)
+              set([...list, { role: "assistant", content: partial }]);
+          },
+        );
         if (!data.text?.trim()) throw Error("No reply received.");
         answer = data.text;
       } else {
@@ -157,12 +238,14 @@ export function Conversation({ children }: React.PropsWithChildren) {
       } else answer = "";
     }
     if (answer && !signal?.aborted) {
-      set([...list, { role: "assistant", content: answer }]);
+      const next: Message[] = [...list, { role: "assistant", content: answer }];
+      set(next);
+      save(next.filter((m) => !m.error));
       return answer;
     }
   }
   return ready ? (
-    <Chat.Provider value={{ items, busy, send, clear }}>
+    <Chat.Provider value={{ items, busy, send, clear, syncError }}>
       {children}
     </Chat.Provider>
   ) : null;

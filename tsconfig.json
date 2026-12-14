@@ -3,10 +3,5 @@
   "compilerOptions": {
     "strict": true
   },
-  "exclude": [
-    "node_modules",
-    "dist",
-    "android",
-    "ios"
-  ]
+  "exclude": ["supabase", "node_modules", "dist", "android", "ios"]
 }

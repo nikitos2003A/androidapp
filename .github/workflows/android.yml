@@ -31,7 +31,6 @@ jobs:
         working-directory: android
         env:
           NODE_ENV: production
-          EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
         run: |
           javac -version
           ./gradlew :app:assembleRelease --no-daemon --max-workers=2 --stacktrace

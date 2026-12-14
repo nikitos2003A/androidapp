@@ -151,7 +151,10 @@ export default function Studio() {
         )}
         {!api && (
           <T color="#b4c7ce">
-            Demo · Connect the Nyxos server to generate images.
+            {t(
+              "Sign in to generate images.",
+              "Войдите в профиль для создания изображений.",
+            )}
           </T>
         )}
         {!!error && <T color="#ffbebb">{error}</T>}

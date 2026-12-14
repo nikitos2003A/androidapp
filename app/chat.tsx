@@ -27,7 +27,7 @@ import {
 import { useChat, suggestions } from "../conversation";
 export default function Chat() {
   const { prefs, live } = useAccount();
-  const { items, busy, send, clear } = useChat();
+  const { items, busy, send, clear, syncError } = useChat();
   const [menu, show] = useState(false),
     [open, expand] = useState(true),
     [copied, mark] = useState(-1);
@@ -202,6 +202,11 @@ export default function Chat() {
       </ScrollView>
       {copied === -2 && (
         <T style={{ textAlign: "center" }}>Clipboard unavailable</T>
+      )}
+      {syncError && (
+        <T color="#ffbebb">
+          {prefs.ru ? "Ошибка синхронизации" : "Sync failed"}
+        </T>
       )}
       {!live && (
         <T size={12} color="#a6b8bf" style={{ textAlign: "center" }}>
