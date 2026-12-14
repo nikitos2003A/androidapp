@@ -1,0 +1,52 @@
+name: Luma APK
+on:
+  push:
+    branches: [main, feature/nyxos-voice-images]
+    paths-ignore: ['**.md', 'screenshots/**', 'ios/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci --no-audit
+      - run: npm run check && npm test
+      - name: Assemble standalone test APK
+        working-directory: android
+        env:
+          NODE_ENV: production
+          EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
+        run: |
+          javac -version
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2 --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk ../Luma.apk
+      - name: Verify signature and generate checksum
+        run: |
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify Luma.apk
+          sha256sum Luma.apk > Luma.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Luma-Android-${{ github.run_number }}
+          path: |
+            Luma.apk
+            Luma.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
