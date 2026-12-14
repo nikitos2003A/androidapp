@@ -1,3 +1,5 @@
+import { useAccount } from "../account";
+import { local } from "../locale";
 import { shareMessage } from "../platform/device";
 import React, { useRef, useState } from "react";
 import { View, ScrollView } from "react-native";
@@ -22,8 +24,9 @@ import {
   glass,
   mint,
 } from "../ui";
-import { useChat, suggestions, api } from "../conversation";
+import { useChat, suggestions } from "../conversation";
 export default function Chat() {
+  const { prefs, live } = useAccount();
   const { items, busy, send, clear } = useChat();
   const [menu, show] = useState(false),
     [open, expand] = useState(true),
@@ -85,8 +88,10 @@ export default function Chat() {
           paddingBottom: 16,
         }}
       >
-        {items.map(({ role, content }, i) =>
-          role === "user" ? (
+        {items.map(({ role, content: raw, error }, i) => {
+          const content =
+            error || (!i && role === "assistant") ? local(raw, prefs.ru) : raw;
+          return role === "user" ? (
             <View
               key={i}
               style={{
@@ -118,7 +123,14 @@ export default function Chat() {
                     {content}
                   </T>
                 </View>
-                <View style={{ ...row, marginLeft: 10, marginTop: -3 }}>
+                <View
+                  style={{
+                    ...row,
+                    marginLeft: 0,
+                    flexWrap: "wrap",
+                    marginTop: -3,
+                  }}
+                >
                   {["Copy", "Share"].map((title, j) => (
                     <Button
                       label={title}
@@ -143,8 +155,8 @@ export default function Chat() {
                 </View>
               </View>
             </View>
-          ),
-        )}
+          );
+        })}
         {busy ? (
           <T color={mint}>Luma is typing…</T>
         ) : (
@@ -174,7 +186,7 @@ export default function Chat() {
                 <Button
                   label={q}
                   key={q}
-                  onPress={() => send(q)}
+                  onPress={() => send(local(q, prefs.ru))}
                   style={{
                     backgroundColor: "transparent",
                     paddingHorizontal: 14,
@@ -191,7 +203,7 @@ export default function Chat() {
       {copied === -2 && (
         <T style={{ textAlign: "center" }}>Clipboard unavailable</T>
       )}
-      {!api && (
+      {!live && (
         <T size={12} color="#a6b8bf" style={{ textAlign: "center" }}>
           Demo · Sample replies
         </T>

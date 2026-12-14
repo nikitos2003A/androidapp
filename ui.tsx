@@ -1,3 +1,5 @@
+import { useAccount } from "./account";
+import { local } from "./locale";
 import { insets, keyboardBehavior } from "./platform/device";
 import React from "react";
 import {
@@ -33,14 +35,25 @@ export function T({
   style,
   ...p
 }: TextProps & { size?: number; bold?: boolean; color?: string }) {
+  const { prefs } = useAccount();
+  const content =
+    typeof p.children === "string" && !p.selectable
+      ? local(p.children, prefs.ru)
+      : p.children;
   return (
     <Text
       {...p}
+      children={content}
       style={[
         {
           color,
-          fontFamily: bold ? "Urbanist_600SemiBold" : "Urbanist_400Regular",
+          fontFamily: prefs.ru
+            ? undefined
+            : bold
+              ? "Urbanist_600SemiBold"
+              : "Urbanist_400Regular",
           fontSize: size,
+          fontWeight: prefs.ru && bold ? "600" : undefined,
         },
         style,
       ]}
@@ -52,10 +65,13 @@ export function Button({
   style,
   ...p
 }: Omit<PressableProps, "style"> & { label: string; style?: ViewStyle }) {
+  const {
+    prefs: { ru },
+  } = useAccount();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={local(label, ru)}
       {...p}
       style={({ pressed }) => [
         {
@@ -158,6 +174,7 @@ export function Composer({
   busy?: boolean;
   send: (q: string) => void;
 }) {
+  const { t, prefs } = useAccount();
   const [v, set] = React.useState("");
   const r = useRouter();
   function submit() {
@@ -180,10 +197,10 @@ export function Composer({
       >
         <TextInput
           maxLength={8000}
-          accessibilityLabel="Message"
+          accessibilityLabel={t("Message", "Сообщение")}
           value={v}
           onChangeText={set}
-          placeholder="Type a message..."
+          placeholder={t("Type a message...", "Введите сообщение…")}
           placeholderTextColor="#a1acb9"
           onSubmitEditing={submit}
           returnKeyType="send"
@@ -191,7 +208,7 @@ export function Composer({
             flex: 1,
             minWidth: 0,
             color: "white",
-            fontFamily: "Urbanist_400Regular",
+            fontFamily: prefs.ru ? undefined : "Urbanist_400Regular",
             fontSize: 16,
             height: 48,
             outlineWidth: 0,

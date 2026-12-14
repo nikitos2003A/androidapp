@@ -1,3 +1,4 @@
+import { useAccount } from "../account";
 import React, { useRef, useState, useEffect } from "react";
 import {
   View,
@@ -9,9 +10,10 @@ import {
 } from "react-native";
 import { Sparkles, Share2, Image as Picture } from "lucide-react-native";
 import { Screen, Header, T, Button, row, glass, mint } from "../ui";
-import { api, post } from "../client";
+import { post } from "../client";
 import { exportImage } from "../platform/device";
 export default function Studio() {
+  const { live: api, t, prefs } = useAccount();
   const [prompt, set] = useState(""),
     [uri, preview] = useState(""),
     [busy, wait] = useState(false),
@@ -80,7 +82,7 @@ export default function Studio() {
             </>
           ) : uri ? (
             <Image
-              accessibilityLabel="Generated image"
+              accessibilityLabel={t("Generated image", "Созданное изображение")}
               source={{ uri }}
               resizeMode="contain"
               style={{ width: "100%", height: "100%" }}
@@ -109,8 +111,11 @@ export default function Studio() {
           </Button>
         )}
         <TextInput
-          accessibilityLabel="Image description"
-          placeholder="Describe the image you want…"
+          accessibilityLabel={t("Image description", "Описание изображения")}
+          placeholder={t(
+            "Describe the image you want…",
+            "Опишите изображение…",
+          )}
           placeholderTextColor="#a4b6c4"
           multiline
           maxLength={3000}
@@ -118,7 +123,7 @@ export default function Studio() {
           value={prompt}
           onChangeText={set}
           style={{
-            fontFamily: "Urbanist_400Regular",
+            fontFamily: prefs.ru ? undefined : "Urbanist_400Regular",
             fontSize: 17,
             minHeight: 110,
             textAlignVertical: "top",
@@ -133,7 +138,10 @@ export default function Studio() {
             label="Try example"
             onPress={() =>
               set(
-                "A tiny sailboat floating through a sea of stars, teal and gold gouache",
+                t(
+                  "A tiny sailboat floating through a sea of stars, teal and gold gouache",
+                  "Маленький парусник в море звёзд, бирюзовая и золотая гуашь",
+                ),
               )
             }
             style={{ padding: 12 }}

@@ -1,3 +1,5 @@
+import { useAccount } from "../account";
+import { local } from "../locale";
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   Animated,
@@ -15,15 +17,16 @@ import {
 } from "expo-speech-recognition";
 import * as Speech from "expo-speech";
 import { Screen, T, Header, Button, Orb, round, row, mint } from "../ui";
-import { api, useChat } from "../conversation";
+import { useChat } from "../conversation";
 import { useNativeDriver } from "../platform/device";
 
 type Phase = "Ready" | "Starting" | "Listening" | "Thinking" | "Speaking";
 export default function Voice() {
+  const { live: api, t, prefs } = useAccount();
   const r = useRouter(),
     { send, busy } = useChat();
   const [phase, change] = useState<Phase>("Ready"),
-    [lang, language] = useState("ru-RU"),
+    [lang, language] = useState(prefs.ru ? "ru-RU" : "en-US"),
     [auto, toggle] = useState(false);
   const [phrase, set] = useState(""),
     [reply, show] = useState(""),
@@ -206,8 +209,8 @@ export default function Voice() {
           <Orb size={size} />
         </Animated.View>
         <T color={mint} size={19}>
-          {api ? "" : "Demo · "}
-          {phase}
+          {api ? "" : t("Demo · ", "Демо · ")}
+          {local(phase, prefs.ru)}
         </T>
         <T
           size={reply ? 16 : 21}
@@ -295,7 +298,7 @@ export default function Voice() {
         <View style={row}>
           <T>Hands-free</T>
           <Switch
-            accessibilityLabel="Hands-free"
+            accessibilityLabel={t("Hands-free", "Без нажатий")}
             value={auto}
             onValueChange={(v) => {
               handsFree.current = v;
@@ -304,9 +307,19 @@ export default function Voice() {
           />
         </View>
         <T size={13} color="#c0cbcf" style={{ textAlign: "center" }}>
-          {auto ? "The mic restarts after each reply. " : ""}Speech uses your
-          device’s recognition service.{" "}
-          {api ? "Text is sent to Nyxos." : "Replies are simulated."}
+          {auto
+            ? t(
+                "The mic restarts after each reply. ",
+                "Микрофон включается после ответа. ",
+              )
+            : ""}
+          {t(
+            "Speech uses your device’s recognition service. ",
+            "Речь распознаёт служба устройства. ",
+          )}
+          {api
+            ? t("Text is sent to Nyxos.", "Текст отправляется в Nyxos.")
+            : t("Replies are simulated.", "Ответы демонстрационные.")}
         </T>
       </ScrollView>
     </Screen>

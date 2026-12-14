@@ -1,3 +1,4 @@
+import { accounts } from "./accounts.mjs";
 // Local development proxy. Never bundle the provider key in Expo.
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
@@ -8,24 +9,35 @@ const validText = (s, max) =>
 export function createLumaServer({
   token = process.env.NYXOS_API_KEY,
   request = fetch,
+  database = ":memory:",
 } = {}) {
-  if (!token?.trim()) throw Error("Set NYXOS_API_KEY in .env.server");
+  const users = accounts(database);
   const origin = process.env.WEB_ORIGIN || "http://localhost:8081";
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     function reply(status, data = {}) {
       if (res.destroyed) return;
       res.writeHead(status, {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
         "Access-Control-Allow-Origin": origin,
-        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
         "Access-Control-Allow-Methods": "POST, OPTIONS",
       });
       res.end(JSON.stringify(data));
     }
     if (req.headers.origin && req.headers.origin !== origin) return reply(403);
     if (req.method === "OPTIONS") return reply(204);
-    if (req.method !== "POST" || !["/chat", "/images"].includes(req.url))
+    if (
+      req.method !== "POST" ||
+      ![
+        "/chat",
+        "/images",
+        "/register",
+        "/login",
+        "/profile",
+        "/logout",
+      ].includes(req.url)
+    )
       return reply(404);
     if (!req.headers["content-type"]?.startsWith("application/json"))
       return reply(415);
@@ -47,6 +59,10 @@ export function createLumaServer({
       } catch {
         return reply(400);
       }
+      if (!image && req.url !== "/chat")
+        return await users.handle(req, input, reply);
+      if (!users.lookup(req)) return reply(401, { error: "session" });
+      if (!token?.trim()) return reply(503);
       let body;
       if (image) {
         if (!validText(input?.prompt, 3000)) return reply(400);
@@ -132,8 +148,12 @@ export function createLumaServer({
       clearTimeout(timer);
     }
   });
+  server.once("close", users.close);
+  return server;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  createLumaServer().listen(8787, process.env.HOST || "127.0.0.1", () =>
-    console.log("Luma API listening on port 8787"),
+  createLumaServer({ database: process.env.LUMA_DB || "luma.sqlite" }).listen(
+    8787,
+    process.env.HOST || "127.0.0.1",
+    () => console.log("Luma API listening on port 8787"),
   );

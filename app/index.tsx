@@ -1,3 +1,6 @@
+import { useAccount } from "../account";
+import { local } from "../locale";
+import { UserRound } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import React from "react";
 import { View, ScrollView, useWindowDimensions } from "react-native";
@@ -29,22 +32,39 @@ const topics = [
   ["Inspiring novels", BookOpen, "#ffcb94"],
 ] as const;
 export default function Home() {
+  const { user, prefs, t } = useAccount();
+  const name = user?.name || prefs.guest;
   const router = useRouter();
   const { send, busy } = useChat(),
     { height, width } = useWindowDimensions();
   const [all, toggle] = React.useState(false);
   return (
     <Screen home>
+      <Button
+        label={t("Profile", "Профиль")}
+        onPress={() => router.push("/profile")}
+        style={{
+          alignSelf: "flex-end",
+          marginRight: 22,
+          width: 42,
+          height: 42,
+        }}
+      >
+        <UserRound color="white" size={21} />
+      </Button>
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
-          paddingTop: Math.max(28, height * 0.156 - 46),
+          paddingTop: Math.max(12, height * 0.156 - 88),
           paddingBottom: 30,
         }}
         keyboardShouldPersistTaps="handled"
       >
         <T bold size={30} style={{ textAlign: "center", lineHeight: 36 }}>
-          {"Hi, Alex!\nHow can I help you?"}
+          {t("Hi", "Привет") +
+            (name ? ", " + name : "") +
+            "!\n" +
+            t("How can I help you?", "Чем помочь?")}
         </T>
         <T
           size={18}
@@ -72,7 +92,7 @@ export default function Home() {
               onPress={() =>
                 Icon === Image || Icon === Brush
                   ? router.push("/image")
-                  : send(q)
+                  : send(local(q, prefs.ru))
               }
               style={{
                 ...row,
@@ -127,7 +147,7 @@ export default function Home() {
               disabled={busy}
               key={q}
               label={q}
-              onPress={() => send(q)}
+              onPress={() => send(local(q, prefs.ru))}
               style={{
                 width: all ? (Math.min(width, 540) - 60) / 2 : 185,
                 minHeight: 158,

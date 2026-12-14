@@ -1,3 +1,4 @@
+import { Account, useAccount } from "../account";
 import { Stack } from "expo-router";
 import {
   useFonts,
@@ -12,7 +13,15 @@ export default function Layout() {
   });
   if (!loaded && !error) return null;
   return (
-    <Conversation>
+    <Account>
+      <Root />
+    </Account>
+  );
+}
+function Root() {
+  const { user } = useAccount();
+  return (
+    <Conversation key={user?.id || "guest"}>
       <Stack
         screenOptions={{
           headerShown: false,

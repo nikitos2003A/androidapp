@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: apk-${{ github.ref }}
+  group: luma-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   apk:

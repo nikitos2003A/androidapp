@@ -20,13 +20,38 @@ test("Nyxos proxy", async (t) => {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => server.close());
+  let session = "";
   const send = (path, input, origin = "http://localhost:8081") =>
     fetch("http://127.0.0.1:" + server.address().port + "/" + path, {
       method: "POST",
-      headers: { origin, "Content-Type": "application/json" },
+      headers: {
+        Authorization: "Bearer " + session,
+        origin,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify(input),
     });
   const chat = { messages: [{ role: "user", content: "Привет" }] };
+  assert.equal((await send("chat", chat)).status, 401);
+  const credentials = {
+    email: "demo@example.org",
+    name: "Иван",
+    password: "example-only",
+  };
+  const registration = await (await send("register", credentials)).json();
+  session = registration.session;
+  assert.equal(registration.user.name, "Иван");
+  assert.equal((await send("register", credentials)).status, 409);
+  assert.equal((await send("profile", { name: "Тест" })).status, 200);
+  await send("logout", {});
+  assert.equal((await send("profile", {})).status, 401);
+  assert.equal(
+    (await send("login", { ...credentials, password: "different" })).status,
+    401,
+  );
+  const login = await (await send("login", credentials)).json();
+  assert.equal(login.user.name, "Тест");
+  session = login.session;
   result = { choices: [{ message: { content: "Здравствуйте!" } }] };
   assert.deepEqual(await (await send("chat", chat)).json(), {
     text: "Здравствуйте!",

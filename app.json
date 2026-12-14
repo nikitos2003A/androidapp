@@ -11,6 +11,12 @@
           "microphonePermission": "Allow Luma to hear your voice questions.",
           "speechRecognitionPermission": "Convert your speech to text for the assistant."
         }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false
+        }
       ]
     ],
     "orientation": "portrait",
@@ -19,7 +25,8 @@
       "bundleIdentifier": "app.luma.assistant"
     },
     "android": {
-      "package": "app.luma.assistant"
+      "package": "app.luma.assistant",
+      "allowBackup": false
     },
     "web": {
       "bundler": "metro"

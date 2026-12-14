@@ -1,3 +1,4 @@
+import { useAccount } from "./account";
 import React, {
   useState,
   useEffect,
@@ -7,8 +8,7 @@ import React, {
 } from "react";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { api, post } from "./client";
-export { api };
+import { post } from "./client";
 type Message = { role: "assistant" | "user"; content: string; error?: boolean };
 const first: Message[] = [
   { role: "assistant", content: "How can I assist you today?" },
@@ -24,13 +24,31 @@ const Chat = createContext<{
   clear: () => void;
 }>({ items: first, busy: false, send: async () => undefined, clear: () => {} });
 export const useChat = () => useContext(Chat);
-const key = api ? "luma.live.1" : "luma.history.1";
+
 export const suggestions = [
   "🎵 Low fidelity Beats",
   "🎧 Nature & Ambient Sounds",
   "🔥 Motivational & Classical",
 ];
-function sample(q: string) {
+function sample(q: string, ru: boolean) {
+  if (ru) {
+    if (/природ/i.test(q))
+      return "Попробуйте послушать шум дождя или морского прибоя.";
+    if (/классик/i.test(q)) return "Начните с «Лунного света» Дебюсси.";
+    if (/лоу-фай/i.test(q))
+      return "Попробуйте спокойную инструментальную музыку Nujabes.";
+    if (/музык/i.test(q))
+      return "Что вам ближе — лоу-фай, звуки природы или классика?";
+    if (/йог/i.test(q))
+      return "Начните с позы горы и нескольких спокойных вдохов.";
+    if (/путешеств/i.test(q))
+      return "Для логотипа попробуйте бумажный самолёт на фоне закатного солнца.";
+    if (/книг/i.test(q))
+      return "Попробуйте «Маленького принца» Антуана де Сент-Экзюпери.";
+    if (/сказк/i.test(q))
+      return "Каждый вечер лисёнок протирал луну. Однажды она отблагодарила его и осветила путь домой.";
+    return "Это деморежим. Выберите тему на главном экране или подключите сервер в профиле.";
+  }
   if (/nature|ambient/i.test(q))
     return "Try soft rain, distant waves and a quiet forest soundscape. Set a timer for 25 minutes.";
   if (/classical/i.test(q))
@@ -51,12 +69,20 @@ function sample(q: string) {
   return "This is a demo. Try a topic like yoga, music or novels for a sample answer.";
 }
 export function Conversation({ children }: React.PropsWithChildren) {
+  const { prefs, user, live } = useAccount();
+  const key = user
+    ? "luma.account." + encodeURIComponent(prefs.address) + "." + user.id
+    : "luma.history.1";
   const router = useRouter();
   const [items, set] = useState(first),
     [ready, init] = useState(false),
     [busy, wait] = useState(false);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => {
+    if (!prefs.history) {
+      init(true);
+      return;
+    }
     AsyncStorage.getItem(key)
       .then((s) => {
         if (s) {
@@ -68,9 +94,13 @@ export function Conversation({ children }: React.PropsWithChildren) {
       .finally(() => init(true));
   }, []);
   useEffect(() => {
+    if (!prefs.history) {
+      void AsyncStorage.removeItem(key);
+      return;
+    }
     if (ready)
       AsyncStorage.setItem(key, JSON.stringify(items)).catch(console.warn);
-  }, [ready, items]);
+  }, [ready, items, prefs.history]);
   function clear() {
     pending.current?.abort();
     pending.current = null;
@@ -90,7 +120,7 @@ export function Conversation({ children }: React.PropsWithChildren) {
     let answer = "";
     const timeout = setTimeout(() => task.abort(), 60000);
     try {
-      if (api) {
+      if (live) {
         const messages = list
           .filter(
             (m) =>
@@ -104,7 +134,7 @@ export function Conversation({ children }: React.PropsWithChildren) {
         answer = data.text;
       } else {
         await new Promise((r) => setTimeout(r, 450));
-        answer = sample(q);
+        answer = sample(q, prefs.ru);
       }
     } catch (e) {
       if (!signal?.aborted && pending.current === task) {
