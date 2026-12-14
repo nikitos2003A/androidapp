@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Luma",
+    "slug": "luma-assistant",
+    "scheme": "luma",
+    "plugins": [
+      "expo-router",
+      [
+        "expo-audio",
+        { "microphonePermission": "Allow Luma to record your voice question." }
+      ]
+    ],
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "ios": { "bundleIdentifier": "app.luma.assistant" },
+    "android": { "package": "app.luma.assistant" },
+    "web": { "bundler": "metro" }
+  }
+}

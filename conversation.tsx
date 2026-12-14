@@ -1,0 +1,116 @@
+import React, {
+  useState,
+  useEffect,
+  useContext,
+  createContext,
+  useRef,
+} from "react";
+import { useRouter } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+export const api = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "");
+type Message = { role: "assistant" | "user"; content: string };
+const first: Message[] = [
+  { role: "assistant", content: "How can I assist you today?" },
+];
+const Chat = createContext<{
+  items: Message[];
+  busy: boolean;
+  send: (q: string) => void;
+  clear: () => void;
+}>({ items: first, busy: false, send: () => {}, clear: () => {} });
+export const useChat = () => useContext(Chat);
+const key = "luma.history.1";
+export const suggestions = [
+  "🎵 Low fidelity Beats",
+  "🎧 Nature & Ambient Sounds",
+  "🔥 Motivational & Classical",
+];
+function sample(q: string) {
+  if (/nature|ambient/i.test(q))
+    return "Try soft rain, distant waves and a quiet forest soundscape. Set a timer for 25 minutes.";
+  if (/classical/i.test(q))
+    return "Try Debussy’s Clair de lune, then Satie’s Gymnopédie No. 1.";
+  if (/beats/i.test(q))
+    return "Start with a slow instrumental hip-hop mix at 75 BPM. Try Nujabes or J Dilla.";
+  if (/music|playlist/i.test(q)) return "Which sound would help you focus?";
+  if (/yoga/i.test(q))
+    return "Try a gentle sequence of mountain pose, cat–cow and child’s pose. Take three slow breaths in each position.";
+  if (/travel/i.test(q))
+    return "A paper plane crossing a rising sun could form the letter A. Pair deep navy with warm apricot.";
+  if (/novels/i.test(q))
+    return "Try The Little Prince by Antoine de Saint-Exupéry or A Wizard of Earthsea by Ursula K. Le Guin.";
+  if (/image|illustrations/i.test(q))
+    return "Illustration idea — a tiny sailboat floating through a sea of stars, painted in teal and gold gouache.";
+  if (/stories/i.test(q))
+    return "Every night a little fox polished the moon. One cloudy evening, the moon returned the favor and lit the path home.";
+  return "This is a demo. Try a topic like yoga, music or novels for a sample answer.";
+}
+export function Conversation({ children }: React.PropsWithChildren) {
+  const router = useRouter();
+  const [items, set] = useState(first),
+    [ready, init] = useState(false),
+    [busy, wait] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => {
+    AsyncStorage.getItem(key)
+      .then((s) => {
+        if (s) {
+          const list = JSON.parse(s);
+          if (Array.isArray(list) && list.length) set(list);
+        }
+      })
+      .catch(console.warn)
+      .finally(() => init(true));
+  }, []);
+  useEffect(() => {
+    if (ready)
+      AsyncStorage.setItem(key, JSON.stringify(items)).catch(console.warn);
+  }, [ready, items]);
+  function clear() {
+    pending.current?.abort();
+    pending.current = null;
+    wait(false);
+    set(first);
+  }
+  async function send(q: string) {
+    if (pending.current || !q.trim()) return;
+    const task = new AbortController();
+    pending.current = task;
+    const list: Message[] = [...items.slice(-79), { role: "user", content: q }];
+    set(list);
+    wait(true);
+    router.navigate("/chat");
+    let answer = "";
+    const timeout = setTimeout(() => task.abort(), 45000);
+    try {
+      if (api) {
+        const res = await fetch(api + "/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: list.slice(-16) }),
+          signal: task.signal,
+        });
+        if (!res.ok) throw Error();
+        answer = (await res.json()).text;
+      } else {
+        await new Promise((r) => setTimeout(r, 450));
+        answer = sample(q);
+      }
+    } catch {
+      answer =
+        "Could not reach Luma. Please check the connection and try again.";
+    } finally {
+      clearTimeout(timeout);
+      if (pending.current === task) {
+        set([...list, { role: "assistant", content: answer }]);
+        pending.current = null;
+        wait(false);
+      }
+    }
+  }
+  return ready ? (
+    <Chat.Provider value={{ items, busy, send, clear }}>
+      {children}
+    </Chat.Provider>
+  ) : null;
+}
