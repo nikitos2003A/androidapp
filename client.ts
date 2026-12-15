@@ -19,6 +19,7 @@ export async function generate(
   prompt: string,
   reference: string | undefined,
   signal: AbortSignal,
+  example?: string,
 ) {
   let res;
   try {
@@ -29,6 +30,7 @@ export async function generate(
         mode,
         prompt,
         reference: mode === "reference" ? reference : undefined,
+        example: mode === "reference" ? example : undefined,
       }),
       signal,
     });

@@ -7,7 +7,7 @@ const cors = {
 };
 const reply = (status: number, data: object = {}) =>
   Response.json(data, { status, headers: cors });
-const maxBytes = 7200000;
+const maxBytes = 14100000;
 async function read(req: Request) {
   if (!req.body || Number(req.headers.get("content-length")) > maxBytes)
     return null;
@@ -42,11 +42,12 @@ Deno.serve(async (req) => {
     return reply(415);
   const input = await read(req).catch(() => null);
   if (!input) return reply(413);
-  const { mode, prompt, reference } = input;
+  const { mode, prompt, reference, example } = input;
+  const pair = mode === "reference" && example !== undefined;
   if (
     !["text", "reference"].includes(mode) ||
     typeof prompt !== "string" ||
-    !prompt.trim() ||
+    (!pair && !prompt.trim()) ||
     prompt.length > 3000
   )
     return reply(400);
@@ -55,35 +56,45 @@ Deno.serve(async (req) => {
   if (!key) return reply(503);
   const options = {
     model: Deno.env.get("NYXOS_IMAGE_MODEL") || "gpt-image-2.6-sunburst",
-    prompt: prompt.trim(),
+    prompt: pair
+      ? [
+          "Редактируй только первое изображение. Сохрани его главный объект, идентичность и узнаваемые детали. Второе изображение используй только как пример желаемого результата. Перенеси его визуальный стиль, свет, цвета и обработку с учётом пожеланий пользователя. Верни одну цельную картинку без коллажа и сравнения до и после.",
+          prompt.trim(),
+        ]
+          .filter(Boolean)
+          .join("\n")
+      : prompt.trim(),
     size: "1024x1024",
   };
   let body: FormData | string;
   const headers = new Headers({ Authorization: "Bearer " + key });
   if (edit) {
-    if (typeof reference !== "string" || reference.length > 6990508)
-      return reply(400);
-    const ext = format(reference);
-    if (!ext) return reply(415);
+    const form = new FormData();
+    for (const [k, v] of Object.entries(options)) form.append(k, v);
+    form.append("n", "1");
     try {
-      const raw = atob(reference);
-      if (raw.length < 64 || raw.length > 5242880) return reply(413);
-      const bytes = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-      const form = new FormData();
-      for (const [k, v] of Object.entries(options)) form.append(k, v);
-      form.append("n", "1");
-      form.append(
-        "image",
-        new Blob([bytes], { type: "image/" + ext }),
-        "reference." + ext,
-      );
+      const images = pair ? [reference, example] : [reference];
+      for (const [index, data] of images.entries()) {
+        if (typeof data !== "string") return reply(400);
+        if (data.length > 6990508) return reply(413);
+        const ext = format(data);
+        if (!ext) return reply(415);
+        const raw = atob(data);
+        if (raw.length < 64 || raw.length > 5242880) return reply(413);
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        form.append(
+          pair ? "image[]" : "image",
+          new Blob([bytes], { type: "image/" + ext }),
+          (index === 0 ? "source." : "example.") + ext,
+        );
+      }
       body = form;
     } catch {
       return reply(400);
     }
   } else {
-    if (reference) return reply(400);
+    if (reference !== undefined || example !== undefined) return reply(400);
     headers.set("Content-Type", "application/json");
     body = JSON.stringify({ ...options, n: 1 });
   }

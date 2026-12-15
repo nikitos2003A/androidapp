@@ -41,15 +41,17 @@ export default function Studio() {
   const prompt = draft[mode];
   const change = (value: string) =>
     setDraft((prev) => ({ ...prev, [mode]: value }));
-  const [ref, setRef] = useState<ReturnType<typeof imageData>>();
+  const [source, setSource] = useState<ReturnType<typeof imageData>>();
+  const [example, setExample] = useState<ReturnType<typeof imageData>>();
   const [style, setStyle] = useState(styles[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
   const request = useRef<AbortController | null>(null);
   const scroll = useRef<ScrollView>(null);
-  const disabled = busy || !prompt.trim() || (edit && !ref);
-  async function pick() {
+  const disabled =
+    busy || (edit ? !source || (!example && !prompt.trim()) : !prompt.trim());
+  async function pick(setPhoto: typeof setSource) {
     setError("");
     try {
       const selection = await Picker.launchImageLibraryAsync({
@@ -57,7 +59,7 @@ export default function Studio() {
         base64: true,
         quality: 0.9,
       });
-      if (!selection.canceled) setRef(imageData(selection.assets[0].base64));
+      if (!selection.canceled) setPhoto(imageData(selection.assets[0].base64));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не удалось открыть галерею.");
     }
@@ -73,8 +75,9 @@ export default function Studio() {
       const uri = await generate(
         mode,
         prompt.trim() + (style === styles[0] ? "" : "\nСтиль: " + style),
-        ref?.data,
+        source?.data,
         task.signal,
+        example?.data,
       );
       if (!task.signal.aborted) {
         setResult(uri);
@@ -184,37 +187,81 @@ export default function Studio() {
                   </View>
                 </Pressable>
               ) : (
-                <View style={s.preview}>
-                  <Pressable disabled={busy} style={s.picker} onPress={pick}>
-                    {ref ? (
-                      <>
-                        <Image
-                          style={s.art}
-                          source={{ uri: ref.uri }}
-                          resizeMode="contain"
-                        />
-                        <View style={s.badge}>
-                          <Text style={s.small}>Заменить</Text>
+                <View style={{ gap: 10 }}>
+                  <View style={[s.row, { alignItems: "flex-start" }]}>
+                    {[
+                      {
+                        label: "1. Исходник",
+                        action: "Выбрать фото",
+                        photo: source,
+                        setPhoto: setSource,
+                      },
+                      {
+                        label: "2. Пример",
+                        action: "Добавить пример",
+                        photo: example,
+                        setPhoto: setExample,
+                      },
+                    ].map(({ label, action, photo, setPhoto }) => (
+                      <View key={label} style={{ flex: 1, gap: 9 }}>
+                        <Text style={s.label}>{label}</Text>
+                        <View style={[s.preview, { aspectRatio: 1 }]}>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              photo ? "Заменить " + label : action
+                            }
+                            disabled={busy}
+                            style={s.picker}
+                            onPress={() => pick(setPhoto)}
+                          >
+                            {photo ? (
+                              <>
+                                <Image
+                                  style={s.art}
+                                  source={{ uri: photo.uri }}
+                                  resizeMode="contain"
+                                />
+                                <View style={s.badge}>
+                                  <Text style={s.small}>Заменить</Text>
+                                </View>
+                              </>
+                            ) : (
+                              <>
+                                <ImagePlus size={28} color={mint} />
+                                <Text
+                                  style={[s.small, { textAlign: "center" }]}
+                                >
+                                  {action}
+                                </Text>
+                              </>
+                            )}
+                          </Pressable>
+                          {photo && (
+                            <Pressable
+                              disabled={busy}
+                              accessibilityRole="button"
+                              accessibilityLabel={"Убрать " + label}
+                              onPress={() => {
+                                setPhoto(undefined);
+                                setError("");
+                              }}
+                              style={[s.badge, { top: 8, height: 38 }]}
+                            >
+                              <X color="white" size={20} />
+                            </Pressable>
+                          )}
                         </View>
-                      </>
-                    ) : (
-                      <>
-                        <ImagePlus size={32} color={mint} />
-                        <Text style={s.label}>Выбрать изображение</Text>
-                        <Text style={s.hint}>JPG, PNG или WebP до 5 МБ</Text>
-                      </>
-                    )}
-                  </Pressable>
-                  {ref && (
-                    <Pressable
-                      disabled={busy}
-                      accessibilityLabel="Убрать референс"
-                      onPress={() => setRef(undefined)}
-                      style={[s.badge, { top: 10, height: 38 }]}
-                    >
-                      <X color="white" size={20} />
-                    </Pressable>
-                  )}
+                      </View>
+                    ))}
+                  </View>
+                  <Text style={s.hint}>
+                    Изменим первое фото по образцу второго. Можно использовать
+                    только исходник и описание.
+                  </Text>
+                  <Text style={s.hint}>
+                    JPG, PNG или WebP · до 5 МБ на фото
+                  </Text>
                 </View>
               )}
               <View style={{ gap: 10 }}>
@@ -234,7 +281,9 @@ export default function Studio() {
                   placeholderTextColor="#91a7af"
                   placeholder={
                     edit
-                      ? "Например, сохрани композицию и добавь северное сияние"
+                      ? example
+                        ? "Необязательно. Например, перенеси только свет и цвета"
+                        : "Например, сохрани композицию и добавь северное сияние"
                       : "Опишите сюжет, свет и детали…"
                   }
                 />
@@ -279,7 +328,7 @@ export default function Studio() {
               ) : (
                 <Text style={[s.hint, { textAlign: "center" }]}>
                   {edit
-                    ? "При создании фото и описание отправятся в Nyxos."
+                    ? "Выбранные фото и описание отправятся в Nyxos при создании."
                     : "Общий лимит для всех — 5 попыток в сутки."}
                 </Text>
               )}
