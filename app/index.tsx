@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   View,
   Text,
@@ -24,7 +24,8 @@ import {
   ArrowLeft,
 } from "lucide-react-native";
 import * as Picker from "expo-image-picker";
-import { formatImage } from "../platform/format";
+import ResultStudio from "../platform/ResultStudio";
+import { discardStudioImage, loadStudioImage, type StudioImage } from "../platform/studioImage";
 import { imageData, generate, ratios, type Ratio, type Mode } from "../client";
 import { exportImage, keyboardBehavior, insets } from "../platform/device";
 
@@ -54,8 +55,67 @@ function Studio({ access }: { access?: MemberAccess }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
+  const [frameImage, setFrameImage] = useState<StudioImage>();
+  const [baseline, setBaseline] = useState<StudioImage>();
+  const [resultRatio, setResultRatio] = useState<Ratio>("1:1");
+  const [panning, setPanning] = useState(false);
+  const sessionFiles = useRef(new Set<StudioImage>());
+  const alive = useRef(true);
   const request = useRef<AbortController | null>(null);
   const scroll = useRef<ScrollView>(null);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      request.current?.abort();
+      for (const file of sessionFiles.current) discardStudioImage(file);
+      sessionFiles.current.clear();
+    };
+  }, []);
+  const clearFrames = () => {
+    for (const file of sessionFiles.current) discardStudioImage(file);
+    sessionFiles.current.clear();
+    setResult(""); setFrameImage(undefined); setBaseline(undefined); setError(""); setPanning(false);
+  };
+  async function holdImage(uri: string, task: AbortController) {
+    const image = await loadStudioImage(uri);
+    if (!alive.current || task.signal.aborted) {
+      discardStudioImage(image);
+      return;
+    }
+    sessionFiles.current.add(image);
+    return image;
+  }
+  async function editResult(instruction: string, reference: string) {
+    if (!access || !frameImage || request.current) return false;
+    Keyboard.dismiss();
+    const task = new AbortController();
+    request.current = task;
+    setBusy(true); setError("");
+    try {
+      const token = await access.token();
+      const uri = await generate("reference",
+        "Внеси только эту правку: " + instruction + "\nСохрани остальное без изменений: композицию, детали, стиль и цвета, если правка не требует обратного.",
+        reference, task.signal, undefined, token, resultRatio);
+      const next = await holdImage(uri, task);
+      if (!next) return false;
+      if (!baseline) setBaseline(frameImage);
+      else {
+        discardStudioImage(frameImage);
+        sessionFiles.current.delete(frameImage);
+      }
+      setFrameImage(next);
+      scroll.current?.scrollTo({ y: 0 });
+      return true;
+    } catch (e) {
+      if (alive.current && !task.signal.aborted) setError(e instanceof Error ? e.message : "Не удалось изменить изображение.");
+      return false;
+    } finally {
+      try { if (alive.current) await access.refresh(); } catch {}
+      request.current = null;
+      if (alive.current) setBusy(false);
+    }
+  }
   const disabled =
     busy || (edit ? !source || (!example && !prompt.trim()) : !prompt.trim());
   async function pick(setPhoto: typeof setSource) {
@@ -88,25 +148,27 @@ function Studio({ access }: { access?: MemberAccess }) {
         access ? await access.token() : undefined,
         ratio,
       );
-      if (!task.signal.aborted) {
-        try {
-          const output = access ? await formatImage(uri, ratio) : uri;
-          if (!task.signal.aborted) setResult(output);
-        } catch {
-          if (!task.signal.aborted) {
-            setResult(uri);
-            setError("Кадрирование не удалось. Показан оригинал.");
+      if (!task.signal.aborted && alive.current) {
+        if (access) {
+          try {
+            const local = await holdImage(uri, task);
+            if (local) { setResultRatio(ratio); setFrameImage(local); }
+          } catch {
+            if (!task.signal.aborted && alive.current) {
+              setResult(uri);
+              setError("Редактор не смог открыть файл. Доступен оригинал.");
+            }
           }
-        }
+        } else setResult(uri);
         scroll.current?.scrollTo({ y: 0 });
       }
     } catch (e) {
-      if (!task.signal.aborted)
+      if (!task.signal.aborted && alive.current)
         setError(e instanceof Error ? e.message : "Ошибка генерации");
     } finally {
-      if (access) await access.refresh();
+      try { if (access && alive.current) await access.refresh(); } catch {}
       request.current = null;
-      setBusy(false);
+      if (alive.current) setBusy(false);
     }
   }
   return (
@@ -114,6 +176,7 @@ function Studio({ access }: { access?: MemberAccess }) {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={keyboardBehavior}>
         <ScrollView
           ref={scroll}
+          scrollEnabled={!panning}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[s.body, insets]}
         >
@@ -124,7 +187,10 @@ function Studio({ access }: { access?: MemberAccess }) {
             <Text style={s.brand}>Luma</Text>
           </View>
           {access?.controls(busy)}
-          {result ? (
+          {frameImage ? (
+            <ResultStudio image={frameImage} original={baseline} ratio={resultRatio} busy={busy}
+              onEdit={editResult} onCancel={() => request.current?.abort()} onClose={clearFrames} onPanning={setPanning} />
+          ) : result ? (
             <>
               <Image
                 source={{ uri: result }}
@@ -149,10 +215,7 @@ function Studio({ access }: { access?: MemberAccess }) {
               </Pressable>
               <Pressable
                 style={[s.action, { backgroundColor: slate }]}
-                onPress={() => {
-                  setResult("");
-                  setError("");
-                }}
+                onPress={clearFrames}
               >
                 <ArrowLeft color="white" size={19} />
                 <Text style={s.label}>Вернуться к описанию</Text>

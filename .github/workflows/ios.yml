@@ -1,7 +1,7 @@
 name: Luma unsigned IPA
 on:
   push:
-    branches: [build/luma-ipa, ios/stable-0.3.0]
+    branches: [build/luma-ipa, ios/stable-0.3.0, ios/luma-0.3.2]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --no-audit && npm run check
+      - run: npm ci --no-audit && npm run check && node --disable-warning=ExperimentalWarning --test tests/framing.mjs
       - run: pod install --project-directory=ios
       - name: Build for iPhone
         env:
@@ -43,3 +43,24 @@ jobs:
             Luma-unsigned.ipa.sha256
           compression-level: 0
           if-no-files-found: error
+  publish-studio:
+    if: github.ref == 'refs/heads/ios/luma-0.3.2'
+    needs: ipa
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Luma-iOS-unsigned
+      - name: Publish new test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          sha256sum --check Luma-unsigned.ipa.sha256
+          gh release create v0.3.2 Luma-unsigned.ipa Luma-unsigned.ipa.sha256 \
+            --target "$BUILD_SHA" --prerelease --latest=false \
+            --title "Luma 0.3.2 для iOS · Кадр и экспорт" \
+            --notes "Ручной кадр с безопасными зонами, правки по тексту со сравнением, экспорт JPEG или ZIP. iOS 15.1+. IPA не подписан."
