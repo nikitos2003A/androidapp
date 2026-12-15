@@ -1,0 +1,45 @@
+name: Luma unsigned IPA
+on:
+  push:
+    branches: [build/luma-ipa]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit && npm run check
+      - run: pod install --project-directory=ios
+      - name: Build for iPhone
+        env:
+          NODE_ENV: production
+        run: |
+          xcodebuild -version
+          xcodebuild -quiet -workspace ios/Luma.xcworkspace -scheme Luma -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/Derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package and verify
+        run: |
+          mkdir Payload
+          ditto "$RUNNER_TEMP/Derived/Build/Products/Release-iphoneos/Luma.app" Payload/Luma.app
+          test -s Payload/Luma.app/main.jsbundle
+          xcrun lipo -verify_arch arm64 Payload/Luma.app/Luma
+          plutil -lint Payload/Luma.app/Info.plist
+          zip -qry Luma-unsigned.ipa Payload
+          unzip -tq Luma-unsigned.ipa
+          shasum -a 256 Luma-unsigned.ipa > Luma-unsigned.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Luma-iOS-unsigned
+          path: |
+            Luma-unsigned.ipa
+            Luma-unsigned.ipa.sha256
+          compression-level: 0
+          if-no-files-found: error
