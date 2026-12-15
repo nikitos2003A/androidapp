@@ -1,0 +1,48 @@
+import { createClient } from "npm:@supabase/supabase-js@2.95.3";
+import { cors, reply, read } from "../_shared/images.ts";
+import { video } from "../_shared/video.ts";
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  if (req.method !== "POST") return reply(405);
+  const token = req.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!token) return reply(401);
+  const admin = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+  const {
+    data: { user },
+    error: authError,
+  } = await admin.auth.getUser(token);
+  if (authError || !user || !user.email_confirmed_at || user.is_anonymous)
+    return reply(401);
+  const { data: member, error } = await admin
+    .from("luma_ios_members")
+    .select("balance,is_admin")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (error) return reply(500);
+  if (!member) return reply(403);
+  if (!req.headers.get("content-type")?.startsWith("application/json"))
+    return reply(415);
+  const input = await read(req).catch(() => null);
+  if (!input) return reply(413);
+  let ticket: string | undefined;
+  const response = await video(input, async () => {
+    const { data, error } = await admin.rpc("luma_ios_debit", {
+      uid: user.id,
+    });
+    if (error) return reply(500);
+    if (!data) return reply(429, { reason: "balance" });
+    ticket = data;
+  });
+  if (ticket && !response.ok) {
+    const result = await admin.rpc("luma_ios_refund", { ticket });
+    if (result.error) {
+      const retry = await admin.rpc("luma_ios_refund", { ticket });
+      if (retry.error) return reply(500, { reason: "refund" });
+    }
+  }
+  return response;
+});

@@ -13,11 +13,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Render and verify Astra animation
+        run: |
+          xcrun swiftc -swift-version 5 modules/luma-video/ios/Movie.swift tests/ios/main.swift -o "$RUNNER_TEMP/movie"
+          "$RUNNER_TEMP/movie"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Luma-video-test
+          path: Luma-demo.mp4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --no-audit && npm run check
+      - run: npm ci --no-audit && npm run check && npm test
       - run: pod install --project-directory=ios
       - name: Build for iPhone
         env:
@@ -30,6 +38,7 @@ jobs:
           mkdir Payload
           ditto "$RUNNER_TEMP/Derived/Build/Products/Release-iphoneos/Luma.app" Payload/Luma.app
           test -s Payload/Luma.app/main.jsbundle
+          grep -aFq LumaVideoModule Payload/Luma.app/Luma
           xcrun lipo Payload/Luma.app/Luma -verify_arch arm64
           plutil -lint Payload/Luma.app/Info.plist
           zip -qry Luma-unsigned.ipa Payload

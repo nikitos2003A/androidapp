@@ -209,3 +209,48 @@ test("iOS requires membership, admin rights and an available credit", async () =
     { actor: "member", operation: "list" },
   ]);
 });
+test("Astra request uses text only and validates animated vector data before returning it", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { stripTypeScriptTypes } = await import("node:module");
+  const scene = JSON.parse(readFileSync("tests/movie.json", "utf8"));
+  const code = readFileSync("supabase/functions/_shared/video.ts", "utf8")
+    .replace(/^import .*?;/gm, "")
+    .replace(/^export /gm, "");
+  let hits = 0,
+    charges = 0;
+  const { video, validScene } = new Function(
+    "Deno",
+    "reply",
+    "fetch",
+    stripTypeScriptTypes(code) + "\nreturn {video,validScene}",
+  )(
+    { env: { get: () => "test" } },
+    (status, data) => ({ status, data }),
+    async (url, request) => {
+      hits++;
+      assert.equal(url, "https://api.nyxos.shop/v1/chat/completions");
+      assert.equal(JSON.parse(request.body).model, "gpt-6.3-astra");
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify(scene) } }],
+      });
+    },
+  );
+  const reserve = async () => {
+    charges++;
+  };
+  assert.equal((await video({ prompt: " " }, reserve)).status, 400);
+  assert.equal(charges, 0);
+  assert.equal(
+    (await video({ prompt: "boat" }, async () => ({ status: 429 }))).status,
+    429,
+  );
+  assert.equal(hits, 0);
+  const result = await video({ prompt: "boat" }, reserve);
+  assert.equal(result.status, 200);
+  assert.equal(result.data.model, "GPT-6.3-Astra");
+  assert.equal(charges, 1);
+  assert.equal(hits, 1);
+  assert.equal(validScene({ ...scene, layers: [] }), false);
+  scene.layers[0].keys[0][0] = Infinity;
+  assert.equal(validScene(scene), false);
+});

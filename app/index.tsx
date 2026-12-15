@@ -34,6 +34,7 @@ const mint = "#89f3ce",
 const sample =
   "Красный парусник на бирюзовом озере под тонким месяцем. Вдали снежные вершины. Японская гравюра на фактурной бумаге.";
 const styles = ["Авто", "Фото", "Аниме", "3D", "Акварель"];
+import Movie from "../platform/movie";
 import Access from "../platform/access";
 import type { MemberAccess } from "../platform/accessTypes";
 export default function Home() {
@@ -41,6 +42,7 @@ export default function Home() {
 }
 function Studio({ access }: { access?: MemberAccess }) {
   const [mode, setMode] = useState<Mode>("text");
+  const [video, setVideo] = useState(false);
   const edit = mode === "reference";
   const [draft, setDraft] = useState({ text: "", reference: "" });
   const prompt = draft[mode];
@@ -113,238 +115,273 @@ function Studio({ access }: { access?: MemberAccess }) {
             <Text style={s.brand}>Luma</Text>
           </View>
           {access?.controls(busy)}
-          {result ? (
-            <>
-              <Image
-                source={{ uri: result }}
-                style={s.output}
-                resizeMode="contain"
-                onError={() => setError("Не удалось показать результат.")}
-              />
-              <Pressable
-                style={s.action}
-                onPress={() =>
-                  exportImage(result).catch(() =>
-                    setError("Не удалось экспортировать файл."),
-                  )
-                }
-              >
-                <Share2 color={ink} size={20} />
-                <Text style={s.dark}>
-                  {Platform.OS === "web"
-                    ? "Скачать"
-                    : "Сохранить или поделиться"}
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[s.action, { backgroundColor: slate }]}
-                onPress={() => {
-                  setResult("");
-                  setError("");
-                }}
-              >
-                <ArrowLeft color="white" size={19} />
-                <Text style={s.label}>Вернуться к описанию</Text>
-              </Pressable>
-            </>
-          ) : (
-            <>
-              <View style={s.tabs}>
-                {(["text", "reference"] as const).map((m) => {
-                  const Icon = m === "text" ? Type : Picture,
-                    active = m === mode;
-                  return (
-                    <Pressable
-                      key={m}
-                      disabled={busy}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                      style={[s.tab, active && s.selected]}
-                      onPress={() => {
-                        setMode(m);
-                        setError("");
-                      }}
-                    >
-                      <Icon color={active ? mint : muted} size={17} />
-                      <Text
-                        style={{
-                          fontWeight: "600",
-                          color: active ? mint : muted,
-                        }}
-                      >
-                        {m === "text" ? "По тексту" : "По референсу"}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              {!edit ? (
+          {access && (
+            <View style={s.tabs}>
+              {["Изображение", "Видео"].map((item, i) => (
                 <Pressable
+                  key={item}
                   disabled={busy}
-                  onPress={() => change(sample)}
-                  style={s.preview}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: video === (i === 1) }}
+                  style={[s.tab, video === (i === 1) && s.selected]}
+                  onPress={() => setVideo(i === 1)}
                 >
-                  <Image
-                    source={require("../assets/example.png")}
-                    style={s.art}
-                    resizeMode="cover"
-                  />
-                  <View style={s.badge}>
-                    <Text style={s.small}>Взять описание</Text>
-                    <ArrowUpRight color="white" size={16} />
-                  </View>
+                  <Text
+                    style={{
+                      color: video === (i === 1) ? mint : muted,
+                      fontWeight: "700",
+                      fontSize: 16,
+                    }}
+                  >
+                    {item}
+                  </Text>
                 </Pressable>
+              ))}
+            </View>
+          )}
+          {access && (
+            <View style={!video ? { display: "none" } : undefined}>
+              <Movie access={access} busy={busy} setBusy={setBusy} />
+            </View>
+          )}
+          {!video && (
+            <>
+              {result ? (
+                <>
+                  <Image
+                    source={{ uri: result }}
+                    style={s.output}
+                    resizeMode="contain"
+                    onError={() => setError("Не удалось показать результат.")}
+                  />
+                  <Pressable
+                    style={s.action}
+                    onPress={() =>
+                      exportImage(result).catch(() =>
+                        setError("Не удалось экспортировать файл."),
+                      )
+                    }
+                  >
+                    <Share2 color={ink} size={20} />
+                    <Text style={s.dark}>
+                      {Platform.OS === "web"
+                        ? "Скачать"
+                        : "Сохранить или поделиться"}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={[s.action, { backgroundColor: slate }]}
+                    onPress={() => {
+                      setResult("");
+                      setError("");
+                    }}
+                  >
+                    <ArrowLeft color="white" size={19} />
+                    <Text style={s.label}>Вернуться к описанию</Text>
+                  </Pressable>
+                </>
               ) : (
-                <View style={{ gap: 10 }}>
-                  <View style={[s.row, { alignItems: "flex-start" }]}>
-                    {[
-                      {
-                        label: "1. Исходник",
-                        action: "Выбрать фото",
-                        photo: source,
-                        setPhoto: setSource,
-                      },
-                      {
-                        label: "2. Пример",
-                        action: "Добавить пример",
-                        photo: example,
-                        setPhoto: setExample,
-                      },
-                    ].map(({ label, action, photo, setPhoto }) => (
-                      <View key={label} style={{ flex: 1, gap: 9 }}>
-                        <Text style={s.label}>{label}</Text>
-                        <View style={[s.preview, { aspectRatio: 1 }]}>
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={
-                              photo ? "Заменить " + label : action
-                            }
-                            disabled={busy}
-                            style={s.picker}
-                            onPress={() => pick(setPhoto)}
+                <>
+                  <View style={s.tabs}>
+                    {(["text", "reference"] as const).map((m) => {
+                      const Icon = m === "text" ? Type : Picture,
+                        active = m === mode;
+                      return (
+                        <Pressable
+                          key={m}
+                          disabled={busy}
+                          accessibilityRole="tab"
+                          accessibilityState={{ selected: active }}
+                          style={[s.tab, active && s.selected]}
+                          onPress={() => {
+                            setMode(m);
+                            setError("");
+                          }}
+                        >
+                          <Icon color={active ? mint : muted} size={17} />
+                          <Text
+                            style={{
+                              fontWeight: "600",
+                              color: active ? mint : muted,
+                            }}
                           >
-                            {photo ? (
-                              <>
-                                <Image
-                                  style={s.art}
-                                  source={{ uri: photo.uri }}
-                                  resizeMode="contain"
-                                />
-                                <View style={s.badge}>
-                                  <Text style={s.small}>Заменить</Text>
-                                </View>
-                              </>
-                            ) : (
-                              <>
-                                <ImagePlus size={28} color={mint} />
-                                <Text
-                                  style={[s.small, { textAlign: "center" }]}
-                                >
-                                  {action}
-                                </Text>
-                              </>
-                            )}
-                          </Pressable>
-                          {photo && (
-                            <Pressable
-                              disabled={busy}
-                              accessibilityRole="button"
-                              accessibilityLabel={"Убрать " + label}
-                              onPress={() => {
-                                setPhoto(undefined);
-                                setError("");
-                              }}
-                              style={[s.badge, { top: 8, height: 38 }]}
-                            >
-                              <X color="white" size={20} />
-                            </Pressable>
-                          )}
-                        </View>
-                      </View>
-                    ))}
+                            {m === "text" ? "По тексту" : "По референсу"}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
                   </View>
-                  <Text style={s.hint}>
-                    Изменим первое фото по образцу второго. Можно использовать
-                    только исходник и описание.
-                  </Text>
-                  <Text style={s.hint}>
-                    JPG, PNG или WebP · до 5 МБ на фото
-                  </Text>
-                </View>
-              )}
-              <View style={{ gap: 10 }}>
-                <View style={[s.row, { justifyContent: "space-between" }]}>
-                  <Text style={s.label}>
-                    {edit ? "Что изменить?" : "Описание"}
-                  </Text>
-                  <Text style={s.hint}>{prompt.length} / 2000</Text>
-                </View>
-                <TextInput
-                  value={prompt}
-                  onChangeText={change}
-                  maxLength={2000}
-                  multiline
-                  editable={!busy}
-                  style={s.input}
-                  placeholderTextColor="#91a7af"
-                  placeholder={
-                    edit
-                      ? example
-                        ? "Необязательно. Например, перенеси только свет и цвета"
-                        : "Например, сохрани композицию и добавь северное сияние"
-                      : "Опишите сюжет, свет и детали…"
-                  }
-                />
-              </View>
-              <View style={{ gap: 10 }}>
-                <Text style={s.label}>Стиль</Text>
-                <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
-                  {styles.map((item) => (
+                  {!edit ? (
                     <Pressable
                       disabled={busy}
-                      key={item}
-                      style={[s.chip, item === style && s.selected]}
-                      onPress={() => setStyle(item)}
+                      onPress={() => change(sample)}
+                      style={s.preview}
                     >
-                      <Text style={{ color: item === style ? mint : muted }}>
-                        {item}
+                      <Image
+                        source={require("../assets/example.png")}
+                        style={s.art}
+                        resizeMode="cover"
+                      />
+                      <View style={s.badge}>
+                        <Text style={s.small}>Взять описание</Text>
+                        <ArrowUpRight color="white" size={16} />
+                      </View>
+                    </Pressable>
+                  ) : (
+                    <View style={{ gap: 10 }}>
+                      <View style={[s.row, { alignItems: "flex-start" }]}>
+                        {[
+                          {
+                            label: "1. Исходник",
+                            action: "Выбрать фото",
+                            photo: source,
+                            setPhoto: setSource,
+                          },
+                          {
+                            label: "2. Пример",
+                            action: "Добавить пример",
+                            photo: example,
+                            setPhoto: setExample,
+                          },
+                        ].map(({ label, action, photo, setPhoto }) => (
+                          <View key={label} style={{ flex: 1, gap: 9 }}>
+                            <Text style={s.label}>{label}</Text>
+                            <View style={[s.preview, { aspectRatio: 1 }]}>
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={
+                                  photo ? "Заменить " + label : action
+                                }
+                                disabled={busy}
+                                style={s.picker}
+                                onPress={() => pick(setPhoto)}
+                              >
+                                {photo ? (
+                                  <>
+                                    <Image
+                                      style={s.art}
+                                      source={{ uri: photo.uri }}
+                                      resizeMode="contain"
+                                    />
+                                    <View style={s.badge}>
+                                      <Text style={s.small}>Заменить</Text>
+                                    </View>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ImagePlus size={28} color={mint} />
+                                    <Text
+                                      style={[s.small, { textAlign: "center" }]}
+                                    >
+                                      {action}
+                                    </Text>
+                                  </>
+                                )}
+                              </Pressable>
+                              {photo && (
+                                <Pressable
+                                  disabled={busy}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={"Убрать " + label}
+                                  onPress={() => {
+                                    setPhoto(undefined);
+                                    setError("");
+                                  }}
+                                  style={[s.badge, { top: 8, height: 38 }]}
+                                >
+                                  <X color="white" size={20} />
+                                </Pressable>
+                              )}
+                            </View>
+                          </View>
+                        ))}
+                      </View>
+                      <Text style={s.hint}>
+                        Изменим первое фото по образцу второго. Можно
+                        использовать только исходник и описание.
+                      </Text>
+                      <Text style={s.hint}>
+                        JPG, PNG или WebP · до 5 МБ на фото
+                      </Text>
+                    </View>
+                  )}
+                  <View style={{ gap: 10 }}>
+                    <View style={[s.row, { justifyContent: "space-between" }]}>
+                      <Text style={s.label}>
+                        {edit ? "Что изменить?" : "Описание"}
+                      </Text>
+                      <Text style={s.hint}>{prompt.length} / 2000</Text>
+                    </View>
+                    <TextInput
+                      value={prompt}
+                      onChangeText={change}
+                      maxLength={2000}
+                      multiline
+                      editable={!busy}
+                      style={s.input}
+                      placeholderTextColor="#91a7af"
+                      placeholder={
+                        edit
+                          ? example
+                            ? "Необязательно. Например, перенеси только свет и цвета"
+                            : "Например, сохрани композицию и добавь северное сияние"
+                          : "Опишите сюжет, свет и детали…"
+                      }
+                    />
+                  </View>
+                  <View style={{ gap: 10 }}>
+                    <Text style={s.label}>Стиль</Text>
+                    <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
+                      {styles.map((item) => (
+                        <Pressable
+                          disabled={busy}
+                          key={item}
+                          style={[s.chip, item === style && s.selected]}
+                          onPress={() => setStyle(item)}
+                        >
+                          <Text
+                            style={{ color: item === style ? mint : muted }}
+                          >
+                            {item}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                  <Pressable
+                    disabled={disabled}
+                    onPress={create}
+                    style={[s.action, disabled && { opacity: 0.65 }]}
+                  >
+                    {busy ? (
+                      <ActivityIndicator color={ink} />
+                    ) : (
+                      <Sparkles color={ink} size={20} />
+                    )}
+                    <Text style={s.dark}>
+                      {busy ? "Создаём изображение…" : "Создать изображение"}
+                    </Text>
+                  </Pressable>
+                  {busy ? (
+                    <Pressable onPress={() => request.current?.abort()}>
+                      <Text style={[s.hint, { textAlign: "center" }]}>
+                        Прекратить ожидание · запрос продолжится
                       </Text>
                     </Pressable>
-                  ))}
-                </View>
-              </View>
-              <Pressable
-                disabled={disabled}
-                onPress={create}
-                style={[s.action, disabled && { opacity: 0.65 }]}
-              >
-                {busy ? (
-                  <ActivityIndicator color={ink} />
-                ) : (
-                  <Sparkles color={ink} size={20} />
-                )}
-                <Text style={s.dark}>
-                  {busy ? "Создаём изображение…" : "Создать изображение"}
-                </Text>
-              </Pressable>
-              {busy ? (
-                <Pressable onPress={() => request.current?.abort()}>
-                  <Text style={[s.hint, { textAlign: "center" }]}>
-                    Прекратить ожидание · запрос продолжится
-                  </Text>
-                </Pressable>
-              ) : (
-                <Text style={[s.hint, { textAlign: "center" }]}>
-                  {edit
-                    ? "Выбранные фото и описание отправятся в Nyxos при создании."
-                    : access
-                      ? "Одна генерация — одна единица квоты."
-                      : "Общий лимит для всех — 5 попыток в сутки."}
-                </Text>
+                  ) : (
+                    <Text style={[s.hint, { textAlign: "center" }]}>
+                      {edit
+                        ? "Выбранные фото и описание отправятся в Nyxos при создании."
+                        : access
+                          ? "Одна генерация — одна единица квоты."
+                          : "Общий лимит для всех — 5 попыток в сутки."}
+                    </Text>
+                  )}
+                </>
               )}
             </>
           )}
-          {!!error && (
+          {!video && !!error && (
             <Text
               accessibilityRole="alert"
               style={{ color: "#ffafa4", textAlign: "center" }}
