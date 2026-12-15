@@ -1,0 +1,28 @@
+name: Publish Luma 0.2.0
+on:
+  push:
+    branches: [publish/luma-0.2.0]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49453081066
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49453081613
+          merge-multiple: true
+      - run: |
+          echo 'e209faee557e14e12d75e1a28dc8461b750fa22434018c047226db83702d858e  Luma-unsigned.ipa' | sha256sum -c -
+          echo '3f9a573dbf0759796b41b490f150f41db410a0b63b54dfd7000757092b5b4eea  Luma.apk' | sha256sum -c -
+          sha256sum Luma-unsigned.ipa Luma.apk > SHA256SUMS
+          gh release create v0.2.0 Luma-unsigned.ipa Luma.apk SHA256SUMS --repo nikitos2003A/androidapp --target 50ac8688459bf82dd49ffd1124e61097729bd98f --title 'Luma 0.2.0 · Новая иконка' --notes 'Обновлены иконки для iOS и Android. Генерация по тексту или по исходнику и примеру. Тестовый APK для Android. Для установки IPA на iOS 15.1 и новее требуется подпись.' --prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
