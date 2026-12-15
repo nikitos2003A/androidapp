@@ -1,0 +1,22 @@
+name: Publish Luma iOS 0.3.1
+on:
+  push:
+    branches: [publish/luma-ios-0.3.1]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49524127438
+          name: Luma-iOS-unsigned
+      - run: |
+          echo '37d5f687588c8d2718bf6695880c6ce8131e8abb124aaab35b42698ec5ba9320  Luma-unsigned.ipa' | sha256sum -c -
+          sha256sum Luma-unsigned.ipa > Luma-unsigned.ipa.sha256
+          gh release create v0.3.1 Luma-unsigned.ipa Luma-unsigned.ipa.sha256 --repo nikitos2003A/androidapp --target c28817803de6a3589f5e93de2e91f22163f7f46f --title 'Luma 0.3.1 для iOS · Выбор соотношения сторон' --notes 'Генерация изображений по тексту и по референсу в форматах 1:1, 2:3, 3:2, 9:16 и 16:9. Для установки IPA требуется подпись. iOS 15.1 и новее.' --prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
