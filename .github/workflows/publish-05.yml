@@ -1,0 +1,22 @@
+name: Publish Luma iOS 0.5.0
+on:
+  push:
+    branches: [publish/luma-ios-0.5.0]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49501505524
+          name: Luma-iOS-unsigned
+      - run: |
+          echo 'ba36ad15a9745233a5d72bbd6d37672eaf0c70939aeb5369c21fd140b305222f  Luma-unsigned.ipa' | sha256sum -c -
+          sha256sum Luma-unsigned.ipa > Luma-unsigned.ipa.sha256
+          gh release create v0.5.0 Luma-unsigned.ipa Luma-unsigned.ipa.sha256 --repo nikitos2003A/androidapp --target 38519990667e095e119b6116bb244dd3178243be --title 'Luma 0.5.0 для iOS · Фото и видео' --notes 'Форматы кадра, оживление фотографий, выбор длительности, шаблоны, история и избранное, раздельные квоты и промокоды. Для установки IPA требуется подпись. iOS 15.1 и новее.' --prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
