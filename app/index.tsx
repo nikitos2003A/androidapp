@@ -175,7 +175,7 @@ export default function Studio() {
                 >
                   <Image
                     source={require("../assets/example.png")}
-                    style={StyleSheet.absoluteFillObject}
+                    style={s.art}
                     resizeMode="cover"
                   />
                   <View style={s.badge}>
@@ -189,7 +189,7 @@ export default function Studio() {
                     {ref ? (
                       <>
                         <Image
-                          style={StyleSheet.absoluteFillObject}
+                          style={s.art}
                           source={{ uri: ref.uri }}
                           resizeMode="contain"
                         />
@@ -210,7 +210,7 @@ export default function Studio() {
                       disabled={busy}
                       accessibilityLabel="Убрать референс"
                       onPress={() => setRef(undefined)}
-                      style={[s.badge, { top: 10, bottom: undefined }]}
+                      style={[s.badge, { top: 10, height: 38 }]}
                     >
                       <X color="white" size={20} />
                     </Pressable>
@@ -329,8 +329,9 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#417668",
   },
+  art: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
   preview: {
-    aspectRatio: 1.75,
+    aspectRatio: 1.35,
     backgroundColor: slate,
     borderRadius: 22,
     overflow: "hidden",
