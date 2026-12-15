@@ -1,0 +1,16 @@
+name: Publish Luma screenshots
+on:
+  push:
+    branches: [publish/screens-0.3.0]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: gh release upload v0.3.0 screenshots/Luma-Screens.zip screenshots/Luma-Overview.png --repo nikitos2003A/androidapp
+        env:
+          GH_TOKEN: ${{ github.token }}
