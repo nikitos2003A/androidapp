@@ -3,7 +3,7 @@ const model = "gpt-6.3-astra";
 const instructions = `You are a professional motion designer. Return ONLY compact JSON for an original 6 second portrait vector animation, no markdown. Respect the user's story, language and palette. Never return code or URLs. Only original fictional subjects, no public figures, recognizable copyrighted characters, nudity or sexual content. For disallowed requests return {"blocked":true}.
 Schema example showing syntax (invent a much richer scene):
 {"story":"One short sentence in user's language","sky":["#093344","#ffbb66"],"layers":[{"keys":[[360,640,1,0,1],[440,550,1.1,10,1]],"shapes":[{"fill":"#ffee88","oval":[0,0,80,80]},{"fill":"#ffffff","path":[[0,-60],[40,20],[-40,20]]}]}]}
-Canvas 720x1280, y down, vertical gradient sky. Draw layers back to front. Aim for 7-14 layers, 25-50 shapes total. For each layer keys are evenly spaced [x,y,scale,rotationDegrees,opacity] transforms, one for stationary or 2-6 for motion over the whole movie. Coordinates LOCAL to the layer origin. Group moving parts coherently. Use natural easing, readable silhouettes, deliberate anticipation and follow-through, atmospheric depth, shadows, highlights, near and far layers moving at different speeds. At least three visibly moving layers with clear changes across the shot. Use one continuous composition. All colors #RRGGBB. Optional shape alpha from 0 to 1. Shape must have fill and either oval [centerX,centerY,radiusX,radiusY] or path [[startX,startY],[x,y],[controlX,controlY,endX,endY],...] automatically closed, 2 numbers for line, 4 quadratic or 6 cubic. No other shape types. No text. Keep inside 4200 tokens.`;
+Canvas 720x1280, y down, vertical gradient sky. Draw layers back to front. Aim for 5-8 layers, 14-22 shapes total. For each layer keys are evenly spaced [x,y,scale,rotationDegrees,opacity] transforms, one for stationary or 2-6 for motion over the whole movie. Coordinates LOCAL to the layer origin. Group moving parts coherently. Use natural easing, readable silhouettes, deliberate anticipation and follow-through, atmospheric depth, shadows, highlights, near and far layers moving at different speeds. At least three visibly moving layers with clear changes across the shot. Use one continuous composition. All colors #RRGGBB. Optional shape alpha from 0 to 1. Shape must have fill and either oval [centerX,centerY,radiusX,radiusY] or path [[startX,startY],[x,y],[controlX,controlY,endX,endY],...] automatically closed, 2 numbers for line, 4 quadratic or 6 cubic. No other shape types. No text. Keep inside 2000 tokens.`;
 function vector(x: unknown, sizes: number[]) {
   return (
     Array.isArray(x) &&
@@ -94,7 +94,7 @@ export async function video(
     const response = await fetch("https://api.nyxos.shop/v1/chat/completions", {
       method: "POST",
       redirect: "error",
-      signal: AbortSignal.timeout(125000),
+      signal: AbortSignal.timeout(85000),
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer " + key,
@@ -111,7 +111,7 @@ export async function video(
           },
           { role: "user", content: prompt.trim() },
         ],
-        max_completion_tokens: 8000,
+        max_completion_tokens: 5000,
         stream: false,
       }),
     });

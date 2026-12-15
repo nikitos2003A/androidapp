@@ -327,6 +327,14 @@ test("Local animation and Astra charge the video balance only", async () => {
         .replace(/^export /gm, ""),
     )
     .join("\n");
+  let succeeded;
+  const lease = {
+    eq: () => lease,
+    gt: () => lease,
+    lt: () => lease,
+    select: () => lease,
+    maybeSingle: async () => ({ data: { user_id: "a" } }),
+  };
   const admin = {
     auth: {
       getUser: async () => ({
@@ -334,11 +342,20 @@ test("Local animation and Astra charge the video balance only", async () => {
       }),
     },
     from: () => ({
+      update: () => lease,
       select: () => ({
-        eq: () => ({ maybeSingle: async () => ({ data: { balance: 0 } }) }),
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: { video_balance: allowed ? 1 : 0 },
+          }),
+        }),
       }),
     }),
     rpc: async (name, args) => {
+      if (name === "luma_ios_video_finish") {
+        succeeded = args.succeeded;
+        return { data: succeeded ? "id" : null };
+      }
       assert.equal(name, "luma_ios_video_debit");
       assert.equal(args.uid, "a");
       charges++;
@@ -369,5 +386,8 @@ test("Local animation and Astra charge the video balance only", async () => {
   allowed = false;
   assert.equal((await post({ action: "photo", seconds: 6 })).status, 429);
   assert.equal((await post({ prompt: "sky", seconds: 10 })).status, 429);
-  assert.equal(charges, 3);
+  allowed = true;
+  assert.equal((await post({ prompt: "sky", seconds: 6 })).status, 502);
+  assert.equal(succeeded, false);
+  assert.equal(charges, 2);
 });

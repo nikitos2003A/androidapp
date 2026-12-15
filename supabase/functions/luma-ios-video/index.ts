@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
     return reply(401);
   const { data: member, error } = await admin
     .from("luma_ios_members")
-    .select("balance,is_admin")
+    .select("video_balance")
     .eq("user_id", user.id)
     .maybeSingle();
   if (error) return reply(500);
@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
     return reply(415);
   const input = await read(req).catch(() => null);
   if (!input) return reply(413);
-  let ticket: string | undefined;
+
   if (input.seconds !== undefined && ![3, 6, 10].includes(input.seconds))
     return reply(400);
   const reserve = async () => {
@@ -37,19 +37,34 @@ Deno.serve(async (req) => {
     });
     if (error) return reply(500);
     if (!data) return reply(429, { reason: "balance" });
-    ticket = data;
   };
   if (input.action === "photo") {
     if (![3, 6, 10].includes(input.seconds)) return reply(400);
     return (await reserve()) ?? reply(200, { ok: true });
   }
-  const response = await video(input, reserve);
-  if (ticket && !response.ok) {
-    const result = await admin.rpc("luma_ios_refund", { ticket });
-    if (result.error) {
-      const retry = await admin.rpc("luma_ios_refund", { ticket });
-      if (retry.error) return reply(500, { reason: "refund" });
-    }
-  }
+  if (!member.video_balance) return reply(429, { reason: "balance" });
+  const deadline = new Date(Date.now() + 100000).toISOString();
+  let locked = false;
+  const response = await video(input, async () => {
+    const lease = await admin
+      .from("luma_ios_members")
+      .update({ video_until: deadline })
+      .eq("user_id", user.id)
+      .gt("video_balance", 0)
+      .lt("video_until", new Date().toISOString())
+      .select("user_id")
+      .maybeSingle();
+    if (lease.error) return reply(500);
+    if (!lease.data) return reply(409, { reason: "busy" });
+    locked = true;
+  });
+  if (!locked) return response;
+  const done = await admin.rpc("luma_ios_video_finish", {
+    uid: user.id,
+    deadline,
+    succeeded: response.ok,
+  });
+  if (done.error) return reply(500);
+  if (response.ok && !done.data) return reply(429, { reason: "balance" });
   return response;
 });
