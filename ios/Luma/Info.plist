@@ -45,10 +45,8 @@
       <key>NSAllowsLocalNetworking</key>
       <true/>
     </dict>
-    <key>NSSpeechRecognitionUsageDescription</key>
-    <string>Convert your speech to text for the assistant.</string>
-    <key>NSMicrophoneUsageDescription</key>
-    <string>Allow Luma to hear your voice questions.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Выберите фотографию для создания изображения по референсу.</string>
     <key>NSUserActivityTypes</key>
     <array>
       <string>$(PRODUCT_BUNDLE_IDENTIFIER).expo.index_route</string>

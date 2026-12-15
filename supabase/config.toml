@@ -1,3 +1,7 @@
 [functions.luma]
 # Authenticate in the function via auth.getUser for both symmetric and asymmetric JWTs.
 verify_jwt = false
+
+[functions.luma-studio]
+# Public image generation only, subject to the shared atomic daily limit.
+verify_jwt = false

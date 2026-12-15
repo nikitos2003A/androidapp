@@ -1,7 +1,7 @@
 name: Luma APK
 on:
   push:
-    branches: [main, feature/nyxos-voice-images]
+    branches: [main, feature/nyxos-voice-images, feature/image-studio]
     paths-ignore: ['**.md', 'screenshots/**', 'ios/**']
   workflow_dispatch:
 permissions:

@@ -1,15 +1,4 @@
-import { Share } from "react-native";
-
 export const insets = { paddingTop: 18, paddingBottom: 10 };
-export const useNativeDriver = true;
-
-export async function shareMessage(
-  message: string,
-  _fallback: () => Promise<void>,
-) {
-  await Share.share({ message });
-}
-
 import { File, Paths } from "expo-file-system";
 import { shareAsync, isAvailableAsync } from "expo-sharing";
 export async function exportImage(uri: string) {
