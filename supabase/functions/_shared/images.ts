@@ -48,6 +48,16 @@ export async function render(
     prompt.length > 3000
   )
     return reply(400);
+  const sizes: Record<string, string> = {
+    "1:1": "1024x1024",
+    "2:3": "1024x1536",
+    "3:2": "1536x1024",
+    "9:16": "1024x1536",
+    "16:9": "1536x1024",
+  };
+  const ratio = input.ratio ?? "1:1";
+  if (typeof ratio !== "string" || !Object.hasOwn(sizes, ratio))
+    return reply(400);
   const edit = mode === "reference";
   const key = Deno.env.get("NYXOS_API_KEY")?.trim();
   if (!key) return reply(503);
@@ -61,8 +71,13 @@ export async function render(
           .filter(Boolean)
           .join("\n")
       : prompt.trim(),
-    size: "1024x1024",
+    size: sizes[ratio],
   };
+  if (ratio !== "1:1")
+    options.prompt +=
+      "\nФормат кадра " +
+      ratio +
+      ". Оставь все важные детали в центре с запасом по краям для кадрирования.";
   let body: FormData | string;
   const headers = new Headers({ Authorization: "Bearer " + key });
   if (edit) {

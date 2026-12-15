@@ -1,3 +1,5 @@
+export const ratios = ["1:1", "2:3", "3:2", "9:16", "16:9"] as const;
+export type Ratio = (typeof ratios)[number];
 export type Mode = "text" | "reference";
 const endpoint =
   "https://yptnpzpicvbggybzxsts.supabase.co/functions/v1/luma-studio";
@@ -23,6 +25,7 @@ export async function generate(
   signal: AbortSignal,
   example?: string,
   token?: string,
+  ratio: Ratio = "1:1",
 ) {
   let res;
   try {
@@ -33,7 +36,7 @@ export async function generate(
         ...(token ? { Authorization: "Bearer " + token } : {}),
       },
       body: JSON.stringify({
-        ...(token ? { action: "generate" } : {}),
+        ...(token ? { action: "generate", ratio } : {}),
         mode,
         prompt,
         reference: mode === "reference" ? reference : undefined,
@@ -62,4 +65,17 @@ export async function generate(
       "Не удалось создать изображение. Попробуйте позже или измените описание.",
     );
   return result.uri as string;
+}
+export function cropArea(w: number, h: number, ratio: Ratio) {
+  const [x, y] = ratio.split(":").map(Number);
+  const unit = Math.floor(Math.min(w / x, h / y));
+  if (unit < 1) throw Error("Изображение слишком маленькое.");
+  const width = unit * x,
+    height = unit * y;
+  return {
+    originX: Math.floor((w - width) / 2),
+    originY: Math.floor((h - height) / 2),
+    width,
+    height,
+  };
 }

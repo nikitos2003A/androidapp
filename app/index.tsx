@@ -24,7 +24,8 @@ import {
   ArrowLeft,
 } from "lucide-react-native";
 import * as Picker from "expo-image-picker";
-import { imageData, generate, type Mode } from "../client";
+import { formatImage } from "../platform/format";
+import { imageData, generate, ratios, type Ratio, type Mode } from "../client";
 import { exportImage, keyboardBehavior, insets } from "../platform/device";
 
 const mint = "#89f3ce",
@@ -41,6 +42,7 @@ export default function Home() {
 }
 function Studio({ access }: { access?: MemberAccess }) {
   const [mode, setMode] = useState<Mode>("text");
+  const [ratio, setRatio] = useState<Ratio>("1:1");
   const edit = mode === "reference";
   const [draft, setDraft] = useState({ text: "", reference: "" });
   const prompt = draft[mode];
@@ -84,9 +86,18 @@ function Studio({ access }: { access?: MemberAccess }) {
         task.signal,
         example?.data,
         access ? await access.token() : undefined,
+        ratio,
       );
       if (!task.signal.aborted) {
-        setResult(uri);
+        try {
+          const output = access ? await formatImage(uri, ratio) : uri;
+          if (!task.signal.aborted) setResult(output);
+        } catch {
+          if (!task.signal.aborted) {
+            setResult(uri);
+            setError("Кадрирование не удалось. Показан оригинал.");
+          }
+        }
         scroll.current?.scrollTo({ y: 0 });
       }
     } catch (e) {
@@ -296,6 +307,56 @@ function Studio({ access }: { access?: MemberAccess }) {
                   }
                 />
               </View>
+              {access && (
+                <View style={{ gap: 10 }}>
+                  <Text style={s.label}>Соотношение сторон</Text>
+                  <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
+                    {ratios.map((r) => {
+                      const [x, y] = r.split(":").map(Number);
+                      const color = r === ratio ? mint : muted;
+                      return (
+                        <Pressable
+                          key={r}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: r === ratio }}
+                          disabled={busy}
+                          style={[
+                            s.chip,
+                            {
+                              alignItems: "center",
+                              flexGrow: 1,
+                              gap: 6,
+                              paddingHorizontal: 6,
+                              borderRadius: 13,
+                              minWidth: 48,
+                            },
+                            r === ratio && s.selected,
+                          ]}
+                          onPress={() => setRatio(r)}
+                        >
+                          <View
+                            style={{ height: 24, justifyContent: "center" }}
+                          >
+                            <View
+                              style={{
+                                width: (22 * x) / Math.max(x, y),
+                                height: (22 * y) / Math.max(x, y),
+                                borderWidth: 1.5,
+                                borderColor: color,
+                                borderRadius: 3,
+                              }}
+                            />
+                          </View>
+                          <Text style={{ color, fontWeight: "600" }}>{r}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  <Text style={s.hint}>
+                    Для точного формата края снимка могут быть обрезаны.
+                  </Text>
+                </View>
+              )}
               <View style={{ gap: 10 }}>
                 <Text style={s.label}>Стиль</Text>
                 <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>

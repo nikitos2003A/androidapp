@@ -209,3 +209,74 @@ test("iOS requires membership, admin rights and an available credit", async () =
     { actor: "member", operation: "list" },
   ]);
 });
+test("iOS image ratios reach Nyxos in both modes and reject unknown sizes before debit", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { stripTypeScriptTypes } = await import("node:module");
+  const src = readFileSync(
+    "supabase/functions/_shared/images.ts",
+    "utf8",
+  ).replace(/^export /gm, "");
+  let size = "",
+    debits = 0;
+  const render = new Function(
+    "Deno",
+    "fetch",
+    stripTypeScriptTypes(src) + "\nreturn render",
+  )({ env: { get: () => "test" } }, async (_, req) => {
+    size =
+      typeof req.body === "string"
+        ? JSON.parse(req.body).size
+        : req.body.get("size");
+    return Response.json({ data: [{ url: "https://example.org/r.png" }] });
+  });
+  const reserve = async () => {
+    debits++;
+  };
+  assert.equal(
+    (await render({ mode: "text", prompt: "test", ratio: "4X" }, reserve))
+      .status,
+    400,
+  );
+  assert.equal(debits, 0);
+  const photo = readFileSync("screenshots/studio.png", "base64");
+  for (const [ratio, expected] of Object.entries({
+    "1:1": "1024x1024",
+    "2:3": "1024x1536",
+    "3:2": "1536x1024",
+    "9:16": "1024x1536",
+    "16:9": "1536x1024",
+  })) {
+    for (const mode of ["text", "reference"]) {
+      const r = await render(
+        {
+          mode,
+          ratio,
+          prompt: "test",
+          reference: mode === "reference" ? photo : undefined,
+        },
+        reserve,
+      );
+      assert.equal(r.status, 200);
+      assert.equal(size, expected);
+    }
+  }
+});
+test("iOS outputs exact centered ratios for either input orientation", async () => {
+  const { ratios, cropArea } = await import("../client.ts");
+  for (const [w, h] of [
+    [1254, 1254],
+    [1024, 1536],
+    [1536, 1024],
+    [1001, 1501],
+  ])
+    for (const ratio of ratios) {
+      const [x, y] = ratio.split(":").map(Number);
+      const box = cropArea(w, h, ratio);
+      assert.equal(box.width * y, box.height * x);
+      assert.ok(box.width <= w && box.height <= h);
+      assert.ok(
+        Math.abs(2 * box.originX + box.width - w) <= 1 &&
+          Math.abs(2 * box.originY + box.height - h) <= 1,
+      );
+    }
+});
