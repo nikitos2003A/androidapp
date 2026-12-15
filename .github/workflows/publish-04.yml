@@ -1,0 +1,22 @@
+name: Publish Luma iOS 0.4.0
+on:
+  push:
+    branches: [publish/luma-ios-0.4.0]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49472096013
+          name: Luma-iOS-unsigned
+      - run: |
+          echo 'b9392634fb2cb76b41c19e1c0ea29fa56c64162800630e4eb27ba1b498509f45  Luma-unsigned.ipa' | sha256sum -c -
+          sha256sum Luma-unsigned.ipa > Luma-unsigned.ipa.sha256
+          gh release create v0.4.0 Luma-unsigned.ipa Luma-unsigned.ipa.sha256 --repo nikitos2003A/androidapp --target aa150988ce8f8a4537e12e155baeb087f7aec284 --title 'Luma 0.4.0 для iOS · Видео' --notes 'GPT-6.3-Astra создаёт сценарий и векторную графику. iPhone собирает шестисекундную анимацию в MP4 без звука. Для установки IPA требуется подпись. iOS 15.1 и новее.' --prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
