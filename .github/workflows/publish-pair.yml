@@ -1,0 +1,28 @@
+name: Publish Luma two-photo builds
+on:
+  push:
+    branches: [publish/luma-81d2501]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49449778691
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49449778640
+          merge-multiple: true
+      - run: |
+          echo '4cfbd02fa3f207dfef868a3bdc387629f92cff4e62357db8a421dbf860b07b0d  Luma-unsigned.ipa' | sha256sum -c -
+          echo '1a8d97785757bf090566b2f870488e5f53d73bdd6bc95281ed009d03f3b2de9a  Luma.apk' | sha256sum -c -
+          sha256sum Luma-unsigned.ipa Luma.apk > SHA256SUMS
+          gh release create luma-81d2501 Luma-unsigned.ipa Luma.apk SHA256SUMS --repo nikitos2003A/androidapp --target 81d2501c0f25bd94d56387c716de3efeceab4718 --title 'Luma · Исходник и пример' --notes 'Первое фото — исходник, второе — пример желаемого результата. APK для тестирования на Android. Для установки IPA на iOS 15.1 и новее требуется подпись.' --prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
