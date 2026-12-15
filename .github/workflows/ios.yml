@@ -30,7 +30,7 @@ jobs:
           mkdir Payload
           ditto "$RUNNER_TEMP/Derived/Build/Products/Release-iphoneos/Luma.app" Payload/Luma.app
           test -s Payload/Luma.app/main.jsbundle
-          xcrun lipo -verify_arch arm64 Payload/Luma.app/Luma
+          xcrun lipo Payload/Luma.app/Luma -verify_arch arm64
           plutil -lint Payload/Luma.app/Info.plist
           zip -qry Luma-unsigned.ipa Payload
           unzip -tq Luma-unsigned.ipa
