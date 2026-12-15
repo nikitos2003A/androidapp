@@ -3,6 +3,10 @@ import { File, Paths } from "expo-file-system";
 import { shareAsync, isAvailableAsync } from "expo-sharing";
 export async function exportImage(uri: string) {
   if (!(await isAvailableAsync())) throw Error("Sharing unavailable");
+  if (uri.startsWith("file://")) {
+    await shareAsync(uri);
+    return;
+  }
   const ext = uri.startsWith("data:image/jpeg")
     ? "jpg"
     : uri.startsWith("data:image/webp")

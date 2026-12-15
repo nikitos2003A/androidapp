@@ -102,7 +102,13 @@ export async function video(
       body: JSON.stringify({
         model,
         messages: [
-          { role: "system", content: instructions },
+          {
+            role: "system",
+            content: instructions.replace(
+              "6 second",
+              String(input.seconds ?? 6) + " second",
+            ),
+          },
           { role: "user", content: prompt.trim() },
         ],
         max_completion_tokens: 8000,

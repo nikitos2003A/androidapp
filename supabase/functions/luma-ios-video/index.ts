@@ -29,14 +29,21 @@ Deno.serve(async (req) => {
   const input = await read(req).catch(() => null);
   if (!input) return reply(413);
   let ticket: string | undefined;
-  const response = await video(input, async () => {
-    const { data, error } = await admin.rpc("luma_ios_debit", {
+  if (input.seconds !== undefined && ![3, 6, 10].includes(input.seconds))
+    return reply(400);
+  const reserve = async () => {
+    const { data, error } = await admin.rpc("luma_ios_video_debit", {
       uid: user.id,
     });
     if (error) return reply(500);
     if (!data) return reply(429, { reason: "balance" });
     ticket = data;
-  });
+  };
+  if (input.action === "photo") {
+    if (![3, 6, 10].includes(input.seconds)) return reply(400);
+    return (await reserve()) ?? reply(200, { ok: true });
+  }
+  const response = await video(input, reserve);
   if (ticket && !response.ok) {
     const result = await admin.rpc("luma_ios_refund", { ticket });
     if (result.error) {

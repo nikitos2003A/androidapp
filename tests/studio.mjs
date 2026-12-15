@@ -191,7 +191,15 @@ test("iOS requires membership, admin rights and an available credit", async () =
   assert.equal((await post("me", false)).status, 401);
   assert.equal((await post("me")).status, 403);
   member = { is_admin: false, balance: 0 };
-  for (const op of ["list", "create", "enroll", "set"])
+  for (const op of [
+    "list",
+    "create",
+    "enroll",
+    "set",
+    "issue",
+    "codes",
+    "disable",
+  ])
     assert.equal((await post(op)).status, 403);
   assert.equal(calls.length, 0);
   assert.equal((await post("generate")).status, 429);
@@ -205,7 +213,7 @@ test("iOS requires membership, admin rights and an available credit", async () =
   member.is_admin = true;
   assert.equal((await post("list")).status, 200);
   assert.deepEqual(calls.at(-1), [
-    "luma_ios_manage",
+    "luma_ios_manage_v2",
     { actor: "member", operation: "list" },
   ]);
 });
@@ -253,4 +261,113 @@ test("Astra request uses text only and validates animated vector data before ret
   assert.equal(validScene({ ...scene, layers: [] }), false);
   scene.layers[0].keys[0][0] = Infinity;
   assert.equal(validScene(scene), false);
+});
+test("iOS image ratios reach Nyxos in both modes and reject unknown sizes before debit", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { stripTypeScriptTypes } = await import("node:module");
+  const src = readFileSync(
+    "supabase/functions/_shared/images.ts",
+    "utf8",
+  ).replace(/^export /gm, "");
+  let size = "",
+    debits = 0;
+  const render = new Function(
+    "Deno",
+    "fetch",
+    stripTypeScriptTypes(src) + "\nreturn render",
+  )({ env: { get: () => "test" } }, async (_, req) => {
+    size =
+      typeof req.body === "string"
+        ? JSON.parse(req.body).size
+        : req.body.get("size");
+    return Response.json({ data: [{ url: "https://example.org/r.png" }] });
+  });
+  const reserve = async () => {
+    debits++;
+  };
+  assert.equal(
+    (await render({ mode: "text", prompt: "test", ratio: "4X" }, reserve))
+      .status,
+    400,
+  );
+  assert.equal(debits, 0);
+  const photo = readFileSync("screenshots/studio.png", "base64");
+  for (const [ratio, expected] of Object.entries({
+    "1:1": "1024x1024",
+    "2:3": "1024x1536",
+    "3:2": "1536x1024",
+    "9:16": "1024x1536",
+    "16:9": "1536x1024",
+  })) {
+    for (const mode of ["text", "reference"]) {
+      const r = await render(
+        {
+          mode,
+          ratio,
+          prompt: "test",
+          reference: mode === "reference" ? photo : undefined,
+        },
+        reserve,
+      );
+      assert.equal(r.status, 200);
+      assert.equal(size, expected);
+    }
+  }
+});
+test("Local animation and Astra charge the video balance only", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { stripTypeScriptTypes } = await import("node:module");
+  let handler,
+    allowed = true,
+    charges = 0;
+  const code = ["_shared/images", "_shared/video", "luma-ios-video/index"]
+    .map((s) =>
+      readFileSync("supabase/functions/" + s + ".ts", "utf8")
+        .replace(/^import .*?;/gm, "")
+        .replace(/^export /gm, ""),
+    )
+    .join("\n");
+  const admin = {
+    auth: {
+      getUser: async () => ({
+        data: { user: { id: "a", email_confirmed_at: "yes" } },
+      }),
+    },
+    from: () => ({
+      select: () => ({
+        eq: () => ({ maybeSingle: async () => ({ data: { balance: 0 } }) }),
+      }),
+    }),
+    rpc: async (name, args) => {
+      assert.equal(name, "luma_ios_video_debit");
+      assert.equal(args.uid, "a");
+      charges++;
+      return { data: allowed ? "ticket" : null };
+    },
+  };
+  new Function("Deno", "createClient", "fetch", stripTypeScriptTypes(code))(
+    { serve: (fn) => (handler = fn), env: { get: () => "test" } },
+    () => admin,
+    () => {
+      throw Error("unexpected network call");
+    },
+  );
+  const post = (payload) =>
+    handler(
+      new Request("https://example.org", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer test",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      }),
+    );
+  assert.equal((await post({ action: "photo", seconds: 20 })).status, 400);
+  assert.equal(charges, 0);
+  assert.equal((await post({ action: "photo", seconds: 3 })).status, 200);
+  allowed = false;
+  assert.equal((await post({ action: "photo", seconds: 6 })).status, 429);
+  assert.equal((await post({ prompt: "sky", seconds: 10 })).status, 429);
+  assert.equal(charges, 3);
 });

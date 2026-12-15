@@ -18,7 +18,7 @@ Deno.serve(async (req) => {
     return reply(401);
   const { data: member, error } = await admin
     .from("luma_ios_members")
-    .select("balance,is_admin")
+    .select("balance,is_admin,video_balance")
     .eq("user_id", user.id)
     .maybeSingle();
   if (error) return reply(500);
@@ -28,7 +28,8 @@ Deno.serve(async (req) => {
   const input = await read(req).catch(() => null);
   if (!input) return reply(413);
   const { action } = input;
-  if (action === "me") return reply(200, { ...member, email: user.email });
+  if (action === "me")
+    return reply(200, { ...member, user_id: user.id, email: user.email });
   if (action === "generate") {
     let ticket: string | undefined;
     const response = await render(input, async () => {
@@ -47,6 +48,38 @@ Deno.serve(async (req) => {
       }
     }
     return response;
+  }
+  if (["redeem", "codes", "disable", "issue"].includes(action)) {
+    if (action !== "redeem" && !member.is_admin) return reply(403);
+    const fields: Record<string, unknown> = {
+      actor: user.id,
+      operation: action,
+    };
+    if (action === "issue") {
+      if (
+        [input.photos, input.videos].some(
+          (v) => !Number.isInteger(v) || v < 0 || v > 10000,
+        ) ||
+        input.photos + input.videos < 1
+      )
+        return reply(400);
+      fields.photo_count = input.photos;
+      fields.video_count = input.videos;
+    }
+    if (action === "redeem" || action === "disable") {
+      if (
+        typeof input.code !== "string" ||
+        !/^[0-9a-f]{16}$/i.test(input.code.trim())
+      )
+        return reply(400, { reason: "invalid_code" });
+      fields.entered = input.code.trim().toUpperCase();
+    }
+    const result = await admin.rpc("luma_ios_promo", fields);
+    if (result.error)
+      return result.error.message === "invalid_code"
+        ? reply(409, { reason: "invalid_code" })
+        : reply(500);
+    return reply(200, result.data);
   }
   if (!member.is_admin) return reply(403);
   if (!["create", "enroll", "list", "set"].includes(action)) return reply(400);
@@ -88,13 +121,22 @@ Deno.serve(async (req) => {
       typeof input.target !== "string"
     )
       return reply(400);
+    if (input.videos !== undefined) {
+      if (
+        !Number.isInteger(input.videos) ||
+        input.videos < 0 ||
+        input.videos > 1000000
+      )
+        return reply(400);
+      args.videos = input.videos;
+    }
     Object.assign(args, {
       amount: input.amount,
       expected: input.expected,
       target: input.target,
     });
   }
-  const result = await admin.rpc("luma_ios_manage", args);
+  const result = await admin.rpc("luma_ios_manage_v2", args);
   if (result.error)
     return reply(409, {
       reason: result.error.message === "stale" ? "stale" : "enroll",

@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import {
   AppState,
+  Share,
+  Alert,
   View,
   Text,
   Image,
@@ -16,6 +18,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { createClient } from "@supabase/supabase-js";
 import {
   LogOut,
+  Ticket,
   Users,
   RefreshCw,
   ChevronLeft,
@@ -40,7 +43,13 @@ const supa = createClient(
 const mint = "#89f3ce",
   ink = "#091318",
   slate = "#19292f";
-type Profile = { email: string; balance: number; is_admin: boolean };
+type Profile = {
+  user_id: string;
+  video_balance: number;
+  email: string;
+  balance: number;
+  is_admin: boolean;
+};
 type Row = Profile & { user_id: string; revision: number };
 async function token() {
   const { data, error } = await supa.auth.getSession();
@@ -64,6 +73,8 @@ async function call<T>(
   if (res.status === 401) throw Error("Сессия истекла. Войдите заново.");
   if (res.status === 403)
     throw Error("Доступ к Luma не предоставлен. Обратитесь к администратору.");
+  if (body.reason === "invalid_code")
+    throw Error("Промокод неверен, отключён или уже использован.");
   if (body.reason === "stale")
     throw Error("Остаток изменился. Обновите список и повторите.");
   if (body.reason === "create")
@@ -162,6 +173,222 @@ function Credentials({
     </>
   );
 }
+type Code = {
+  code: string;
+  photos: number;
+  videos: number;
+  used_at: string | null;
+  disabled: boolean;
+};
+function Credits({
+  photos,
+  videos,
+  setPhotos,
+  setVideos,
+  busy,
+}: {
+  photos: string;
+  videos: string;
+  setPhotos: (n: string) => void;
+  setVideos: (n: string) => void;
+  busy: boolean;
+}) {
+  return (
+    <View style={s.row}>
+      {[photos, videos].map((n, i) => (
+        <View key={i} style={{ flex: 1, gap: 8 }}>
+          <Text style={s.label}>{i ? "Видео" : "Фото"}</Text>
+          <TextInput
+            accessibilityLabel={i ? "Квота видео" : "Квота фото"}
+            keyboardType="number-pad"
+            value={n}
+            onChangeText={i ? setVideos : setPhotos}
+            editable={!busy}
+            maxLength={7}
+            style={s.field}
+            selectTextOnFocus
+          />
+          <View style={s.row}>
+            {[1, 10].map((delta) => (
+              <Pressable
+                disabled={busy}
+                style={s.tab}
+                key={delta}
+                onPress={() =>
+                  (i ? setVideos : setPhotos)(String((Number(n) || 0) + delta))
+                }
+              >
+                <Text style={{ color: mint }}>+{delta}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+function Codes() {
+  const [photos, setPhotos] = useState("1");
+  const [videos, setVideos] = useState("0");
+  const [codes, setCodes] = useState<Code[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function run(action: string, code?: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await call<{ codes: Code[] }>(action, {
+        code,
+        photos: Number(photos),
+        videos: Number(videos),
+      });
+      setCodes(result.codes);
+      if (action === "issue")
+        setMessage("Промокод создан. Поделитесь им с получателем.");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Не удалось загрузить коды");
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    void run("codes");
+  }, []);
+  return (
+    <>
+      <View style={s.card}>
+        <Text style={s.label}>Одноразовый промокод</Text>
+        <Text style={s.note}>
+          Получатель сможет активировать код один раз. До 10 000 генераций
+          каждого типа.
+        </Text>
+        <Credits {...{ photos, videos, setPhotos, setVideos, busy }} />
+        <Button
+          disabled={
+            busy ||
+            ![photos, videos].every(
+              (n) => /^\d+$/.test(n) && Number(n) <= 10000,
+            ) ||
+            Number(photos) + Number(videos) < 1
+          }
+          label="Выпустить код"
+          onPress={() => run("issue")}
+        />
+      </View>
+      {!!message && <Text style={s.note}>{message}</Text>}
+      {codes.map((item) => (
+        <View key={item.code} style={s.card}>
+          <Text selectable style={s.label}>
+            {item.code}
+          </Text>
+          <Text style={s.note}>
+            Фото +{item.photos} · Видео +{item.videos}
+          </Text>
+          {item.used_at || item.disabled ? (
+            <Text style={s.note}>
+              {item.used_at ? "Использован" : "Отключён"}
+            </Text>
+          ) : (
+            <View style={s.row}>
+              <Pressable
+                style={s.tab}
+                onPress={() =>
+                  Share.share({ message: item.code }).catch(() =>
+                    Alert.alert("Скопируйте код вручную"),
+                  )
+                }
+              >
+                <Text style={{ color: mint }}>Поделиться</Text>
+              </Pressable>
+              <Pressable
+                style={s.tab}
+                disabled={busy}
+                onPress={() =>
+                  Alert.alert("Отключить код?", item.code, [
+                    { text: "Отмена" },
+                    {
+                      text: "Отключить",
+                      style: "destructive",
+                      onPress: () => run("disable", item.code),
+                    },
+                  ])
+                }
+              >
+                <Text style={{ color: "#ffafa4" }}>Отключить</Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+      ))}
+    </>
+  );
+}
+function Redeem({
+  refresh,
+  close,
+}: {
+  refresh: () => Promise<void>;
+  close: () => void;
+}) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function activate() {
+    setBusy(true);
+    try {
+      const data = await call<{ photos: number; videos: number }>("redeem", {
+        code: code.trim(),
+      });
+      setCode("");
+      setMessage(
+        "Начислено · фото +" + data.photos + " · видео +" + data.videos,
+      );
+      await refresh();
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Ошибка активации");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal visible onRequestClose={close} animationType="slide">
+      <SafeAreaView style={s.screen}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={s.body}
+        >
+          <View style={s.row}>
+            <Pressable
+              onPress={close}
+              hitSlop={10}
+              accessibilityLabel="К студии"
+            >
+              <ChevronLeft color={mint} />
+            </Pressable>
+            <Text style={s.title}>Промокод</Text>
+          </View>
+          <TextInput
+            value={code}
+            editable={!busy}
+            onChangeText={(v) => setCode(v.replace(/[\s-]/g, "").toUpperCase())}
+            placeholder="Введите код"
+            autoCorrect={false}
+            autoCapitalize="characters"
+            placeholderTextColor="#a1b5b8"
+            style={s.field}
+          />
+          <Button
+            label="Активировать"
+            onPress={activate}
+            disabled={busy || !code}
+          />
+          {!!message && <Text style={s.note}>{message}</Text>}
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
 function Panel({
   close,
   refresh,
@@ -171,6 +398,7 @@ function Panel({
 }) {
   const [users, setUsers] = useState<Row[]>([]);
   const [selected, select] = useState<Row>();
+  const [videos, setVideos] = useState("");
   const [value, setValue] = useState("");
   const [search, setSearch] = useState("");
   const [email, setEmail] = useState("");
@@ -187,6 +415,7 @@ function Panel({
         action === "set"
           ? {
               amount: Number(value),
+              videos: Number(videos),
               expected: selected?.revision,
               target: selected?.user_id,
             }
@@ -203,6 +432,7 @@ function Panel({
           : row.user_id === selected?.user_id,
       );
       select(current);
+      setVideos(current ? String(current.video_balance) : "");
       setValue(current ? String(current.balance) : "");
       if (action !== "list") {
         setMessage(
@@ -252,8 +482,8 @@ function Panel({
               <RefreshCw size={20} color={mint} />
             </Pressable>
           </View>
-          <View style={s.row}>
-            {["Квоты", "Создать", "Подключить"].map((label) => (
+          <View style={[s.row, { flexWrap: "wrap" }]}>
+            {["Квоты", "Создать", "Подключить", "Коды"].map((label) => (
               <Pressable
                 key={label}
                 disabled={busy}
@@ -281,45 +511,32 @@ function Panel({
               {message}
             </Text>
           )}
-          {tab === "Квоты" ? (
+          {tab === "Коды" ? (
+            <Codes />
+          ) : tab === "Квоты" ? (
             <>
               {selected && (
                 <View style={s.card}>
                   <Text style={s.label}>{selected.email}</Text>
                   <Text style={s.note}>
-                    Сейчас доступно {selected.balance} · без срока
+                    Фото {selected.balance} · Видео {selected.video_balance} ·
+                    без срока
                   </Text>
-                  <TextInput
-                    keyboardType="number-pad"
-                    accessibilityLabel="Новый остаток"
-                    placeholder="Новый остаток"
-                    placeholderTextColor="#a1b5b8"
-                    value={value}
-                    editable={!busy}
-                    onChangeText={setValue}
-                    style={s.field}
+                  <Credits
+                    photos={value}
+                    setPhotos={setValue}
+                    {...{ videos, setVideos, busy }}
                   />
-                  <View style={s.row}>
-                    {[5, 10, 50].map((n) => (
-                      <Pressable
-                        key={n}
-                        disabled={busy}
-                        style={s.tab}
-                        onPress={() =>
-                          setValue(String((Number(value) || 0) + n))
-                        }
-                      >
-                        <Text style={{ color: mint }}>+{n}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
                   <Button
                     label="Установить остаток"
                     disabled={
                       busy ||
                       !/^\d{1,7}$/.test(value) ||
                       Number(value) > 1000000 ||
-                      Number(value) === selected.balance
+                      !/^\d{1,7}$/.test(videos) ||
+                      Number(videos) > 1000000 ||
+                      (Number(value) === selected.balance &&
+                        Number(videos) === selected.video_balance)
                     }
                     onPress={() => run("set")}
                   />
@@ -344,6 +561,7 @@ function Panel({
                     style={[s.row, { paddingVertical: 12 }]}
                     onPress={() => {
                       select(x);
+                      setVideos(String(x.video_balance));
                       setValue(String(x.balance));
                       setMessage("");
                       scroll.current?.scrollTo({ y: 0 });
@@ -354,7 +572,7 @@ function Panel({
                       {x.is_admin && <Text style={s.note}>Администратор</Text>}
                     </View>
                     <Text style={{ color: mint, fontWeight: "700" }}>
-                      {x.balance}
+                      Фото {x.balance} · Видео {x.video_balance}
                     </Text>
                     {x.user_id === selected?.user_id && (
                       <Check size={18} color={mint} />
@@ -400,12 +618,14 @@ export default function Access({ children }: GateProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [redeem, setRedeem] = useState(false);
   const [panel, setPanel] = useState(false);
   const [busy, setBusy] = useState(false);
   const epoch = useRef(0);
   async function logout() {
     epoch.current++;
     setPanel(false);
+    setRedeem(false);
     setProfile(undefined);
     setPassword("");
     setBusy(true);
@@ -502,6 +722,8 @@ export default function Access({ children }: GateProps) {
     <>
       {children({
         balance: profile.balance,
+        owner: profile.user_id,
+        videos: profile.video_balance,
         token,
         refresh,
         controls: (locked) => (
@@ -513,11 +735,19 @@ export default function Access({ children }: GateProps) {
                 onPress={refresh}
               >
                 <Text style={{ color: mint, fontWeight: "700" }}>
-                  Осталось генераций · {profile.balance} ↻
+                  Фото {profile.balance} · Видео {profile.video_balance} ↻
                 </Text>
                 <Text numberOfLines={1} style={s.note}>
                   {profile.email}
                 </Text>
+              </Pressable>
+              <Pressable
+                disabled={locked}
+                style={s.icon}
+                accessibilityLabel="Промокод"
+                onPress={() => setRedeem(true)}
+              >
+                <Ticket size={20} color={mint} />
               </Pressable>
               {profile.is_admin && (
                 <Pressable
@@ -542,6 +772,7 @@ export default function Access({ children }: GateProps) {
           </View>
         ),
       })}
+      {redeem && <Redeem refresh={refresh} close={() => setRedeem(false)} />}
       {panel && profile.is_admin && (
         <Modal visible onRequestClose={() => setPanel(false)}>
           <Panel close={() => setPanel(false)} refresh={refresh} />

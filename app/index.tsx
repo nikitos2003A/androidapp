@@ -24,7 +24,7 @@ import {
   ArrowLeft,
 } from "lucide-react-native";
 import * as Picker from "expo-image-picker";
-import { imageData, generate, type Mode } from "../client";
+import { imageData, generate, ratios, type Ratio, type Mode } from "../client";
 import { exportImage, keyboardBehavior, insets } from "../platform/device";
 
 const mint = "#89f3ce",
@@ -34,6 +34,7 @@ const mint = "#89f3ce",
 const sample =
   "Красный парусник на бирюзовом озере под тонким месяцем. Вдали снежные вершины. Японская гравюра на фактурной бумаге.";
 const styles = ["Авто", "Фото", "Аниме", "3D", "Акварель"];
+import Library, { archive, Gallery } from "../platform/library";
 import Movie from "../platform/movie";
 import Access from "../platform/access";
 import type { MemberAccess } from "../platform/accessTypes";
@@ -42,6 +43,7 @@ export default function Home() {
 }
 function Studio({ access }: { access?: MemberAccess }) {
   const [mode, setMode] = useState<Mode>("text");
+  const [ratio, setRatio] = useState<Ratio>("1:1");
   const [video, setVideo] = useState(false);
   const edit = mode === "reference";
   const [draft, setDraft] = useState({ text: "", reference: "" });
@@ -86,9 +88,24 @@ function Studio({ access }: { access?: MemberAccess }) {
         task.signal,
         example?.data,
         access ? await access.token() : undefined,
+        ratio,
       );
       if (!task.signal.aborted) {
-        setResult(uri);
+        let output = uri;
+        if (access)
+          try {
+            output = await archive(
+              access.owner,
+              uri,
+              prompt.trim() || "По двум фотографиям",
+              ratio,
+            );
+          } catch {
+            setError(
+              "Показан оригинал. Не удалось сохранить выбранный формат в историю.",
+            );
+          }
+        setResult(output);
         scroll.current?.scrollTo({ y: 0 });
       }
     } catch (e) {
@@ -113,6 +130,11 @@ function Studio({ access }: { access?: MemberAccess }) {
               <Sparkles size={22} color={ink} />
             </View>
             <Text style={s.brand}>Luma</Text>
+            {access && (
+              <View style={{ marginLeft: "auto" }}>
+                <Library owner={access.owner} busy={busy} />
+              </View>
+            )}
           </View>
           {access?.controls(busy)}
           {access && (
@@ -211,6 +233,18 @@ function Studio({ access }: { access?: MemberAccess }) {
                       );
                     })}
                   </View>
+                  {access && !edit && (
+                    <Gallery
+                      video={false}
+                      busy={busy}
+                      apply={(item) => {
+                        change(item.prompt);
+                        setRatio(item.ratio);
+                        setStyle(styles[0]);
+                        setError("");
+                      }}
+                    />
+                  )}
                   {!edit ? (
                     <Pressable
                       disabled={busy}
@@ -329,6 +363,27 @@ function Studio({ access }: { access?: MemberAccess }) {
                       }
                     />
                   </View>
+                  {access && (
+                    <View style={{ gap: 10 }}>
+                      <Text style={s.label}>Формат кадра</Text>
+                      <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
+                        {ratios.map((r) => (
+                          <Pressable
+                            key={r}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: r === ratio }}
+                            disabled={busy}
+                            style={[s.chip, r === ratio && s.selected]}
+                            onPress={() => setRatio(r)}
+                          >
+                            <Text style={{ color: r === ratio ? mint : muted }}>
+                              {r}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    </View>
+                  )}
                   <View style={{ gap: 10 }}>
                     <Text style={s.label}>Стиль</Text>
                     <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
@@ -373,7 +428,7 @@ function Studio({ access }: { access?: MemberAccess }) {
                       {edit
                         ? "Выбранные фото и описание отправятся в Nyxos при создании."
                         : access
-                          ? "Одна генерация — одна единица квоты."
+                          ? "Одно изображение — одна единица квоты на фото."
                           : "Общий лимит для всех — 5 попыток в сутки."}
                     </Text>
                   )}

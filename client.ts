@@ -1,3 +1,5 @@
+export const ratios = ["1:1", "2:3", "3:2", "9:16", "16:9"] as const;
+export type Ratio = (typeof ratios)[number];
 export type Mode = "text" | "reference";
 const endpoint =
   "https://yptnpzpicvbggybzxsts.supabase.co/functions/v1/luma-studio";
@@ -23,6 +25,7 @@ export async function generate(
   signal: AbortSignal,
   example?: string,
   token?: string,
+  ratio: Ratio = "1:1",
 ) {
   let res;
   try {
@@ -33,7 +36,7 @@ export async function generate(
         ...(token ? { Authorization: "Bearer " + token } : {}),
       },
       body: JSON.stringify({
-        ...(token ? { action: "generate" } : {}),
+        ...(token ? { action: "generate", ratio } : {}),
         mode,
         prompt,
         reference: mode === "reference" ? reference : undefined,

@@ -11,6 +11,9 @@ import {
   View,
 } from "react-native";
 import { Clapperboard, Play, Share2, Film } from "lucide-react-native";
+import { Gallery, archive } from "./library";
+import * as Picker from "expo-image-picker";
+import { Image } from "react-native";
 import { iosEndpoint } from "../client";
 import type { MovieProps } from "./movie";
 const mint = "#89f3ce",
@@ -18,20 +21,50 @@ const mint = "#89f3ce",
   slate = "#19292f";
 type Scene = { story: string };
 type Engine = {
-  render: (source: string) => Promise<string>;
+  animate: (url: string, seconds: number, effect: string) => Promise<string>;
+  render: (source: string, seconds: number) => Promise<string>;
   preview: (uri: string) => Promise<void>;
 };
 const example =
   "Красный парусник плывёт по волнам на закате. На горизонте горы, в небе облака и птицы. Стиль бумажной аппликации.";
 export default function Movie({ access, busy, setBusy }: MovieProps) {
+  const [photoMode, setPhotoMode] = useState(false);
+  const [photo, setPhoto] = useState("");
+  const [seconds, setSeconds] = useState(6);
+  const [effect, setEffect] = useState("drift");
   const [prompt, setPrompt] = useState("");
   const [scene, setScene] = useState<Scene>();
   const [file, setFile] = useState("");
   const [phase, setPhase] = useState("");
   const [error, setError] = useState("");
   const lock = useRef(false);
+  async function pick() {
+    try {
+      const response = await Picker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        quality: 1,
+      });
+      if (!response.canceled) {
+        setPhoto(response.assets[0].uri);
+        setError("");
+      }
+    } catch {
+      setError("Не удалось открыть фото.");
+    }
+  }
+  async function storeResult(uri: string, title: string) {
+    try {
+      setFile(await archive(access.owner, uri, title));
+    } catch {
+      setFile(uri);
+      setError(
+        "Видео готово, но не сохранено в историю. Сохраните его вручную.",
+      );
+    }
+  }
+  const ready = photoMode ? !!photo : !!prompt.trim();
   async function create() {
-    if (lock.current || busy || (!scene && !prompt.trim())) return;
+    if (lock.current || busy || (!scene && !ready)) return;
     lock.current = true;
     Keyboard.dismiss();
     setBusy(true);
@@ -39,6 +72,44 @@ export default function Movie({ access, busy, setBusy }: MovieProps) {
     let plan = scene;
     try {
       const engine = requireNativeModule<Engine>("LumaVideo");
+      if (photoMode) {
+        if (!access.videos) {
+          setError(
+            "Нет квоты на видео. Обновите остаток или введите промокод.",
+          );
+          return;
+        }
+        setPhase("Оживляем фото…");
+        const uri = await engine.animate(photo, seconds, effect);
+        setPhase("Завершаем…");
+        const res = await fetch(iosEndpoint + "-video", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + (await access.token()),
+          },
+          body: JSON.stringify({ action: "photo", seconds }),
+        });
+        if (!res.ok) {
+          setError(
+            res.status === 429
+              ? "Закончилась квота на видео."
+              : "Не удалось подтвердить квоту.",
+          );
+          return;
+        }
+        const title =
+          "Оживление фото · " +
+          { snow: "Снег", glow: "Искры", drift: "Параллакс" }[
+            effect as "snow" | "glow" | "drift"
+          ] +
+          " · " +
+          seconds +
+          " с";
+        setScene({ story: title });
+        await storeResult(uri, title);
+        return;
+      }
       if (!plan) {
         setPhase("Astra создаёт сцену…");
         const res = await fetch(iosEndpoint + "-video", {
@@ -47,11 +118,11 @@ export default function Movie({ access, busy, setBusy }: MovieProps) {
             "Content-Type": "application/json",
             Authorization: "Bearer " + (await access.token()),
           },
-          body: JSON.stringify({ prompt: prompt.trim() }),
+          body: JSON.stringify({ prompt: prompt.trim(), seconds }),
         });
         const data = await res.json().catch(() => ({}));
         if (data.reason === "balance") {
-          setError("Генерации закончились. Обратитесь к администратору.");
+          setError("Квота на видео исчерпана. Обратитесь к администратору.");
           return;
         }
         if (data.reason === "refund") {
@@ -70,13 +141,15 @@ export default function Movie({ access, busy, setBusy }: MovieProps) {
         setScene(plan);
       }
       setPhase("Собираем MP4 на устройстве…");
-      const uri = await engine.render(JSON.stringify(plan));
-      setFile(uri);
+      const uri = await engine.render(JSON.stringify(plan), seconds);
+      await storeResult(uri, plan.story + " · " + seconds + " с");
     } catch {
       setError(
-        plan
-          ? "Не удалось собрать видео. Освободите место и повторите сборку без списания квоты."
-          : "Не удалось получить сцену. Проверьте соединение и остаток.",
+        photoMode
+          ? "Не удалось оживить фото. Проверьте соединение и доступное место."
+          : plan
+            ? "Не удалось собрать видео. Освободите место и повторите сборку без списания квоты."
+            : "Не удалось получить сцену. Проверьте соединение и остаток.",
       );
     } finally {
       if (!scene) await access.refresh();
@@ -93,26 +166,95 @@ export default function Movie({ access, busy, setBusy }: MovieProps) {
       else await requireNativeModule<Engine>("LumaVideo").preview(file);
     } catch {
       setError("Не удалось открыть MP4. Повторите сборку.");
-      setFile("");
+      if (!photoMode) setFile("");
+      else setError("Не удалось открыть файл. Попробуйте через историю.");
     }
   }
+  const options = (
+    labels: string[],
+    active: number,
+    choose: (index: number) => void,
+  ) => (
+    <View style={s.row}>
+      {labels.map((label, i) => (
+        <Pressable
+          disabled={busy}
+          key={label}
+          onPress={() => choose(i)}
+          style={{
+            flex: 1,
+            borderRadius: 14,
+            backgroundColor: active === i ? "#21463f" : slate,
+            alignItems: "center",
+            paddingVertical: 13,
+          }}
+        >
+          <Text
+            style={{ color: active === i ? mint : "white", fontWeight: "600" }}
+          >
+            {label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
   return (
     <View style={{ gap: 16 }}>
+      {!scene &&
+        options(["По тексту", "Оживить фото"], Number(photoMode), (i) => {
+          setPhotoMode(!!i);
+          setError("");
+        })}
       <View style={s.card}>
         <View style={s.row}>
           <Clapperboard color={mint} size={25} />
-          <Text style={s.title}>GPT-6.3-Astra</Text>
+          <Text style={s.title}>
+            {photoMode ? "Оживление фото" : "GPT-6.3-Astra"}
+          </Text>
         </View>
         <Text style={s.body}>
           {scene?.story ||
-            "Опишите сюжет и движение. Astra нарисует векторную сцену, а iPhone соберёт анимацию."}
+            (photoMode
+              ? "Локальная анимация с движением камеры и эффектами. Фото остаётся на устройстве."
+              : "Опишите сюжет и движение. Astra нарисует векторную сцену, а iPhone соберёт анимацию.")}
         </Text>
         <Text style={{ color: mint, fontWeight: "600" }}>
-          MP4 · 720 × 1280 · 6 секунд · без звука
+          MP4 · {photoMode ? "по ориентации фото" : "720 × 1280"} · {seconds} с
+          · без звука
         </Text>
       </View>
+      {!scene && photoMode && (
+        <>
+          <Pressable disabled={busy} onPress={pick} style={s.card}>
+            {photo && (
+              <Image
+                source={{ uri: photo }}
+                style={{ width: "100%", height: 190 }}
+                resizeMode="contain"
+              />
+            )}
+            <Text style={{ color: mint, textAlign: "center" }}>
+              {photo ? "Заменить фото" : "Выбрать фотографию"}
+            </Text>
+          </Pressable>
+          {options(
+            ["Параллакс", "Снег", "Искры"],
+            ["drift", "snow", "glow"].indexOf(effect),
+            (i) => setEffect(["drift", "snow", "glow"][i]),
+          )}
+        </>
+      )}
       {!scene && (
         <>
+          <Text style={s.title}>Длительность</Text>
+          {options(["3 с", "6 с", "10 с"], [3, 6, 10].indexOf(seconds), (i) =>
+            setSeconds([3, 6, 10][i]),
+          )}
+        </>
+      )}
+      {!scene && !photoMode && (
+        <>
+          <Gallery video busy={busy} apply={(item) => setPrompt(item.prompt)} />
           <View style={[s.row, { justifyContent: "space-between" }]}>
             <Text style={s.title}>Сюжет</Text>
             <Text style={s.body}>{prompt.length} / 1200</Text>
@@ -148,9 +290,9 @@ export default function Movie({ access, busy, setBusy }: MovieProps) {
         </>
       ) : (
         <Pressable
-          disabled={busy || !prompt.trim()}
+          disabled={busy || !ready}
           onPress={create}
-          style={[s.button, (busy || !prompt.trim()) && { opacity: 0.6 }]}
+          style={[s.button, (busy || !ready) && { opacity: 0.6 }]}
         >
           {busy ? (
             <ActivityIndicator color={ink} />
@@ -171,13 +313,15 @@ export default function Movie({ access, busy, setBusy }: MovieProps) {
             setError("");
           }}
         >
-          <Text style={{ color: mint }}>Вернуться к описанию</Text>
+          <Text style={{ color: mint }}>
+            {photoMode ? "Вернуться к фото" : "Вернуться к описанию"}
+          </Text>
         </Pressable>
       ) : (
         <Text style={s.body}>
           {busy
             ? "Оставьте приложение открытым."
-            : "Один сценарий — одна единица квоты."}
+            : "Один ролик — одна единица квоты на видео."}
         </Text>
       )}
       {!!error && (
