@@ -34,7 +34,12 @@ const mint = "#89f3ce",
 const sample =
   "Красный парусник на бирюзовом озере под тонким месяцем. Вдали снежные вершины. Японская гравюра на фактурной бумаге.";
 const styles = ["Авто", "Фото", "Аниме", "3D", "Акварель"];
-export default function Studio() {
+import Access from "../platform/access";
+import type { MemberAccess } from "../platform/accessTypes";
+export default function Home() {
+  return <Access>{(access) => <Studio access={access} />}</Access>;
+}
+function Studio({ access }: { access?: MemberAccess }) {
   const [mode, setMode] = useState<Mode>("text");
   const edit = mode === "reference";
   const [draft, setDraft] = useState({ text: "", reference: "" });
@@ -78,6 +83,7 @@ export default function Studio() {
         source?.data,
         task.signal,
         example?.data,
+        access ? await access.token() : undefined,
       );
       if (!task.signal.aborted) {
         setResult(uri);
@@ -87,6 +93,7 @@ export default function Studio() {
       if (!task.signal.aborted)
         setError(e instanceof Error ? e.message : "Ошибка генерации");
     } finally {
+      if (access) await access.refresh();
       request.current = null;
       setBusy(false);
     }
@@ -105,6 +112,7 @@ export default function Studio() {
             </View>
             <Text style={s.brand}>Luma</Text>
           </View>
+          {access?.controls(busy)}
           {result ? (
             <>
               <Image
@@ -322,14 +330,16 @@ export default function Studio() {
               {busy ? (
                 <Pressable onPress={() => request.current?.abort()}>
                   <Text style={[s.hint, { textAlign: "center" }]}>
-                    Прекратить ожидание · попытка будет учтена
+                    Прекратить ожидание · запрос продолжится
                   </Text>
                 </Pressable>
               ) : (
                 <Text style={[s.hint, { textAlign: "center" }]}>
                   {edit
                     ? "Выбранные фото и описание отправятся в Nyxos при создании."
-                    : "Общий лимит для всех — 5 попыток в сутки."}
+                    : access
+                      ? "Одна генерация — одна единица квоты."
+                      : "Общий лимит для всех — 5 попыток в сутки."}
                 </Text>
               )}
             </>

@@ -5,3 +5,6 @@ verify_jwt = false
 [functions.luma-studio]
 # Public image generation only, subject to the shared atomic daily limit.
 verify_jwt = false
+
+[functions.luma-ios]
+verify_jwt = false

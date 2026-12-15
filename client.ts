@@ -1,6 +1,8 @@
 export type Mode = "text" | "reference";
 const endpoint =
   "https://yptnpzpicvbggybzxsts.supabase.co/functions/v1/luma-studio";
+export const iosEndpoint =
+  "https://yptnpzpicvbggybzxsts.supabase.co/functions/v1/luma-ios";
 export function imageData(data?: string | null) {
   if (!data) throw Error("Не удалось открыть файл.");
   if (data.length > 6990508) throw Error("Выберите изображение до 5 МБ.");
@@ -20,13 +22,18 @@ export async function generate(
   reference: string | undefined,
   signal: AbortSignal,
   example?: string,
+  token?: string,
 ) {
   let res;
   try {
-    res = await fetch(endpoint, {
+    res = await fetch(token ? iosEndpoint : endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: "Bearer " + token } : {}),
+      },
       body: JSON.stringify({
+        ...(token ? { action: "generate" } : {}),
         mode,
         prompt,
         reference: mode === "reference" ? reference : undefined,
@@ -38,6 +45,10 @@ export async function generate(
     throw Error("Не удалось подключиться. Проверьте интернет.");
   }
   const result = await res.json().catch(() => ({}));
+  if (result.reason === "balance")
+    throw Error("Генерации закончились. Обратитесь к администратору.");
+  if (result.reason === "refund")
+    throw Error("Не удалось вернуть квоту. Свяжитесь с администратором.");
   if (result.reason === "quota")
     throw Error(
       "Общий лимит на сегодня исчерпан. Новые попытки появятся в 00:00 UTC.",

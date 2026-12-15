@@ -2,7 +2,7 @@
   "expo": {
     "name": "Luma",
     "icon": "./assets/icon.png",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "slug": "luma-assistant",
     "scheme": "luma",
     "plugins": [
@@ -19,7 +19,7 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "ios": {
-      "buildNumber": "2",
+      "buildNumber": "3",
       "bundleIdentifier": "app.luma.assistant"
     },
     "android": {

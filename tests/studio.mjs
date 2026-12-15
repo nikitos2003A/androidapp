@@ -52,10 +52,15 @@ test("Two photos keep their roles and stay out of text requests", async (t) => {
 test("Studio forwards source then example in one edit and validates before quota", async () => {
   const { readFileSync } = await import("node:fs");
   const { stripTypeScriptTypes } = await import("node:module");
-  const source = readFileSync(
-    new URL("../supabase/functions/luma-studio/index.ts", import.meta.url),
-    "utf8",
-  ).replace(/^import .*?;/, "");
+  const source =
+    readFileSync(
+      new URL("../supabase/functions/_shared/images.ts", import.meta.url),
+      "utf8",
+    ).replace(/^export /gm, "") +
+    readFileSync(
+      new URL("../supabase/functions/luma-studio/index.ts", import.meta.url),
+      "utf8",
+    ).replace(/^import .*?;/gm, "");
   let handle,
     submitted,
     count = 0;
@@ -118,4 +123,89 @@ test("Studio forwards source then example in one edit and validates before quota
   );
   assert.equal(submitted.getAll("image").length, 1);
   assert.equal(submitted.get("prompt"), "снег");
+});
+test("iOS requires membership, admin rights and an available credit", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { stripTypeScriptTypes } = await import("node:module");
+  const read = (name) =>
+    readFileSync(
+      new URL("../supabase/functions/" + name + ".ts", import.meta.url),
+      "utf8",
+    );
+  const code =
+    read("_shared/images").replace(/^export /gm, "") +
+    read("luma-ios/index").replace(/^import .*?;/gm, "");
+  let handle,
+    member = null,
+    credit = null,
+    calls = [],
+    providerStatus = 500;
+  const runtime = {
+    serve: (fn) => {
+      handle = fn;
+    },
+    env: { get: () => "test" },
+  };
+  const client = {
+    auth: {
+      getUser: async () => ({
+        data: { user: { id: "member", email_confirmed_at: "yes" } },
+      }),
+    },
+    from: () => ({
+      select: () => ({
+        eq: () => ({ maybeSingle: async () => ({ data: member }) }),
+      }),
+    }),
+    rpc: async (name, args) => {
+      calls.push([name, args]);
+      return { data: name === "luma_ios_debit" ? credit : true };
+    },
+  };
+  new Function("Deno", "createClient", "fetch", stripTypeScriptTypes(code))(
+    runtime,
+    () => client,
+    async () =>
+      Response.json(
+        { data: [{ url: "https://example.org/res.png" }] },
+        { status: providerStatus },
+      ),
+  );
+  const post = (action, auth = true) =>
+    handle(
+      new Request("https://example.org", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(auth ? { authorization: "Bearer test" } : {}),
+        },
+        body: JSON.stringify({
+          action,
+          mode: "text",
+          prompt: "cloud",
+          is_admin: true,
+          uid: "other",
+        }),
+      }),
+    );
+  assert.equal((await post("me", false)).status, 401);
+  assert.equal((await post("me")).status, 403);
+  member = { is_admin: false, balance: 0 };
+  for (const op of ["list", "create", "enroll", "set"])
+    assert.equal((await post(op)).status, 403);
+  assert.equal(calls.length, 0);
+  assert.equal((await post("generate")).status, 429);
+  assert.deepEqual(calls[0], ["luma_ios_debit", { uid: "member" }]);
+  credit = "ticket";
+  assert.equal((await post("generate")).status, 502);
+  assert.deepEqual(calls.at(-1), ["luma_ios_refund", { ticket: "ticket" }]);
+  providerStatus = 200;
+  assert.equal((await post("generate")).status, 200);
+  assert.equal(calls.at(-1)[0], "luma_ios_debit");
+  member.is_admin = true;
+  assert.equal((await post("list")).status, 200);
+  assert.deepEqual(calls.at(-1), [
+    "luma_ios_manage",
+    { actor: "member", operation: "list" },
+  ]);
 });
