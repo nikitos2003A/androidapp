@@ -1,0 +1,22 @@
+name: Publish Luma iOS 0.3.0
+on:
+  push:
+    branches: [publish/luma-ios-0.3.0]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49456833239
+          name: Luma-iOS-unsigned
+      - run: |
+          echo 'bfa2b200f62b4fe1d754af1fccf9074f4753c5b8edd4072624b60f0629ec7587  Luma-unsigned.ipa' | sha256sum -c -
+          sha256sum Luma-unsigned.ipa > Luma-unsigned.ipa.sha256
+          gh release create v0.3.0 Luma-unsigned.ipa Luma-unsigned.ipa.sha256 --repo nikitos2003A/androidapp --target de6d18172c9f31c83dbf1c2893291080a25285f0 --title 'Luma 0.3.0 для iOS · Вход и персональные квоты' --notes 'Вход по email и паролю, управление пользователями и бессрочными квотами. Для установки IPA на iOS 15.1 и новее требуется подпись.' --prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
