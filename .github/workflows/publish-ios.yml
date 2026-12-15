@@ -1,0 +1,22 @@
+name: Publish verified Luma IPA
+on:
+  push:
+    branches: [publish/ios-d526c48]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49446332270
+          name: Luma-iOS-unsigned
+      - run: |
+          echo 'dfcfe5b10b34da70cba6b00687df2fddba1aa5c79622e10cd2ae8153719e9845  Luma-unsigned.ipa' | sha256sum -c -
+          sha256sum Luma-unsigned.ipa > Luma-unsigned.ipa.sha256
+          gh release create ios-d526c48 Luma-unsigned.ipa Luma-unsigned.ipa.sha256 --repo nikitos2003A/androidapp --target d526c48bfaadf0c04912bf93c54dd06e2b3b34ef --title 'Luma для iOS · Генерация изображений' --notes 'iOS 15.1 и новее. IPA без подписи. Перед установкой требуется подписать приложение.' --prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
