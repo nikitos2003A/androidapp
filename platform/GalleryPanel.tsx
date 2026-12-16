@@ -1,23 +1,23 @@
-import { Alert, FlatList, Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
-import { ArrowLeft, Trash2 } from "lucide-react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Alert, FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Trash2 } from "lucide-react-native";
+import { NavigationModal } from "./NavigationSurface";
 import type { GalleryItem } from "./galleryStore";
 
-const ink = "#091318", mint = "#89f3ce", slate = "#19292f", muted = "#adc0c5";
+const slate = "#19292f", muted = "#adc0c5";
 
 export default function GalleryPanel({ visible, items, error, close, open, remove }: {
   visible: boolean; items: GalleryItem[]; error: string;
   close: () => void; open: (item: GalleryItem) => void; remove: (item: GalleryItem) => void;
 }) {
-  return <Modal visible={visible} animationType="slide" onRequestClose={close}>
-    <SafeAreaView style={s.screen}>
+  return <NavigationModal visible={visible} title="Галерея" backLabel="Вернуться в студию" onBack={close} backTestID="gallery-back">
       <FlatList
+        style={s.list}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustContentInsets={false}
         data={items} keyExtractor={(item) => item.name} numColumns={2}
         initialNumToRender={8} maxToRenderPerBatch={8} windowSize={5}
         contentContainerStyle={s.body} columnWrapperStyle={s.columns}
         ListHeaderComponent={<View style={s.header}>
-          <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Вернуться в студию" style={s.button}><ArrowLeft color={mint} size={22} /></Pressable>
-          <Text style={s.title}>Галерея</Text>
           <Text style={s.note}>Результаты остаются на этом iPhone 48 часов, затем удаляются из галереи. Сохраните нужное заранее.</Text>
           {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
         </View>}
@@ -38,15 +38,13 @@ export default function GalleryPanel({ visible, items, error, close, open, remov
           </View>
         </View>}
       />
-    </SafeAreaView>
-  </Modal>;
+  </NavigationModal>;
 }
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: ink },
-  body: { width: "100%", maxWidth: 540, alignSelf: "center", paddingHorizontal: 18, paddingBottom: 24, gap: 12 },
+  list: { flex: 1 },
+  body: { width: "100%", maxWidth: 540, alignSelf: "center", paddingHorizontal: 18, paddingTop: 16, paddingBottom: 24, gap: 12 },
   columns: { gap: 10 },
   header: { gap: 10, paddingBottom: 4 },
-  title: { color: "white", fontWeight: "800", fontSize: 28 },
   note: { color: muted, fontSize: 13, lineHeight: 18, flexShrink: 1 },
   error: { color: "#ffafa4" },
   card: { width: "48%", borderRadius: 13, overflow: "hidden", backgroundColor: slate },

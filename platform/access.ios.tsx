@@ -6,7 +6,7 @@ import {
   Image,
   TextInput,
   ScrollView,
-  Modal,
+  Keyboard,
   Pressable,
   StyleSheet,
   KeyboardAvoidingView,
@@ -18,12 +18,12 @@ import {
   LogOut,
   Users,
   RefreshCw,
-  ChevronLeft,
   Check,
   Eye,
   EyeOff,
 } from "lucide-react-native";
 import type { GateProps } from "./accessTypes";
+import { NavigationModal } from "./NavigationSurface";
 import { iosEndpoint } from "../client";
 import { LumaAccessError, profileError, signInLuma } from "../lumaAuth";
 
@@ -239,31 +239,22 @@ function Panel({
     void run("list");
   }, []);
   return (
-    <SafeAreaView style={s.screen}>
+    <NavigationModal visible title="Пользователи" backLabel="Вернуться в студию" onBack={close}
+      backTestID="users-back" action={
+        <Pressable style={s.headerAction} disabled={busy} onPress={() => run("list")}
+          accessibilityRole="button" accessibilityLabel="Обновить список">
+          <RefreshCw size={20} color={mint} />
+        </Pressable>
+      }>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView
           ref={scroll}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentInsetAdjustmentBehavior="never"
+          automaticallyAdjustContentInsets={false}
           contentContainerStyle={s.body}
         >
-          <View style={s.row}>
-            <Pressable
-              onPress={close}
-              hitSlop={10}
-              accessibilityLabel="К студии"
-            >
-              <ChevronLeft color={mint} />
-            </Pressable>
-            <Text style={[s.title, { flex: 1 }]}>Пользователи</Text>
-            <Pressable
-              disabled={busy}
-              onPress={() => run("list")}
-              hitSlop={10}
-              accessibilityLabel="Обновить список"
-            >
-              <RefreshCw size={20} color={mint} />
-            </Pressable>
-          </View>
           <View style={s.row}>
             {["Квоты", "Создать", "Подключить"].map((label) => (
               <Pressable
@@ -404,7 +395,7 @@ function Panel({
           )}
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </NavigationModal>
   );
 }
 export default function Access({ children }: GateProps) {
@@ -555,7 +546,7 @@ export default function Access({ children }: GateProps) {
                   disabled={locked}
                   accessibilityLabel="Пользователи"
                   style={s.icon}
-                  onPress={() => setPanel(true)}
+                  onPress={() => { Keyboard.dismiss(); setPanel(true); }}
                 >
                   <Users size={20} color={mint} />
                 </Pressable>
@@ -574,15 +565,14 @@ export default function Access({ children }: GateProps) {
         ),
       })}
       {panel && profile.is_admin && (
-        <Modal visible onRequestClose={() => setPanel(false)}>
-          <Panel close={() => setPanel(false)} refresh={refresh} />
-        </Modal>
+        <Panel close={() => setPanel(false)} refresh={refresh} />
       )}
     </>
   );
 }
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: ink },
+  headerAction: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" },
   body: {
     padding: 22,
     gap: 16,

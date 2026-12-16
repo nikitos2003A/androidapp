@@ -10,7 +10,7 @@ import { createExports, makeEditReference } from "./studioImage.ios";
 const green = "#89f3ce", dark = "#091318", white = "#ffffff", muted = "#adc0c5";
 const labels: Partial<Record<ExportRatio, string>> = { "9:16": "Reels / Stories", "4:5": "Пост", "1:1": "Квадрат" };
 
-export default function ResultStudio({ image, original, ratio, busy, onEdit, onCancel, onClose, onPanning }: ResultStudioProps) {
+export default function ResultStudio({ image, original, ratio, busy, onEdit, onCancel, onClose, onPanning, onOperation }: ResultStudioProps) {
   const [active, setActive] = useState<ExportRatio>(ratio);
   const [frames, setFrames] = useState<Partial<Record<ExportRatio, Focus>>>({});
   const [guides, setGuides] = useState(true);
@@ -33,7 +33,7 @@ export default function ResultStudio({ image, original, ratio, busy, onEdit, onC
   function stopPan() { drag.current = null; onPanning(false); }
   async function share(formats: ExportRatio[]) {
     if (busy || lock.current || formats.length === 0) return;
-    lock.current = true;
+    lock.current = true; onOperation(true);
     setOperation("share"); setNotice("");
     try {
       if (!(await isAvailableAsync())) throw Error("Не удалось открыть меню сохранения.");
@@ -44,18 +44,18 @@ export default function ResultStudio({ image, original, ratio, busy, onEdit, onC
           : { mimeType: "image/jpeg", UTI: "public.jpeg" });
       } finally { if (file.exists) file.delete(); }
     } catch { setNotice("Не удалось экспортировать. Попробуйте ещё раз."); }
-    finally { lock.current = false; setOperation(undefined); }
+    finally { lock.current = false; onOperation(false); setOperation(undefined); }
   }
   async function edit() {
     const prompt = instruction.trim();
     if (!prompt || lock.current || busy) return;
-    lock.current = true;
+    lock.current = true; onOperation(true);
     setOperation("edit"); setNotice("");
     try {
       const reference = await makeEditReference(shown);
       if (await onEdit(prompt, reference)) { setComparing(false); setInstruction(""); }
     } catch (e) { setNotice(e instanceof Error ? e.message : "Не удалось подготовить изображение."); }
-    finally { lock.current = false; setOperation(undefined); }
+    finally { lock.current = false; onOperation(false); setOperation(undefined); }
   }
   return <View style={s.root}>
     <Text style={s.title}>1. Подогнать кадр</Text>

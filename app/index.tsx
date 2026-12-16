@@ -21,11 +21,11 @@ import {
   X,
   ArrowUpRight,
   Share2,
-  ArrowLeft,
 } from "lucide-react-native";
 import * as Picker from "expo-image-picker";
 import ResultStudio from "../platform/ResultStudio";
 import GalleryPanel from "../platform/GalleryPanel";
+import { ScreenBackHeader } from "../platform/NavigationSurface";
 import { listGallery, removeFromGallery, saveToGallery, useGalleryLifetime, watchGallery, type GalleryItem } from "../platform/galleryStore";
 import { activeGalleryRecord } from "../galleryRetention";
 import { composeStylePrompt, styleGroups, stylePresets, type StyleId } from "../lumaStyles";
@@ -71,6 +71,9 @@ function Studio({ access }: { access?: MemberAccess }) {
   const [baseline, setBaseline] = useState<StudioImage>();
   const [resultRatio, setResultRatio] = useState<Ratio>("1:1");
   const [panning, setPanning] = useState(false);
+  const [editorBusy, setEditorBusy] = useState(false);
+  const editorLock = useRef(false);
+  function editorOperation(active: boolean) { editorLock.current = active; setEditorBusy(active); }
   const sessionFiles = useRef(new Set<StudioImage>());
   const alive = useRef(true);
   const request = useRef<AbortController | null>(null);
@@ -87,8 +90,13 @@ function Studio({ access }: { access?: MemberAccess }) {
   const clearFrames = () => {
     for (const file of sessionFiles.current) discardStudioImage(file);
     sessionFiles.current.clear();
-    setResult(""); setFrameImage(undefined); setBaseline(undefined); setError(""); setPanning(false); setOpened(undefined);
+    setResult(""); setFrameImage(undefined); setBaseline(undefined); setError(""); setPanning(false); setOpened(undefined); editorOperation(false);
   };
+  function backToDescription() {
+    if (request.current || editorLock.current) return;
+    Keyboard.dismiss();
+    clearFrames();
+  }
   useEffect(() => {
     if (!owner || (!galleryOpen && !opened)) return;
     function update() {
@@ -225,11 +233,15 @@ function Studio({ access }: { access?: MemberAccess }) {
   }
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: ink }}>
+      {(frameImage || result) && <ScreenBackHeader title="Результат" backLabel="Вернуться к описанию"
+        onBack={backToDescription} disabled={busy || editorBusy} testID="result-back" />}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={keyboardBehavior}>
         <ScrollView
           ref={scroll}
           scrollEnabled={!panning}
           keyboardShouldPersistTaps="handled"
+          contentInsetAdjustmentBehavior="never"
+          automaticallyAdjustContentInsets={false}
           contentContainerStyle={[s.body, insets]}
         >
           <View style={s.row}>
@@ -238,14 +250,14 @@ function Studio({ access }: { access?: MemberAccess }) {
             </View>
             <Text style={[s.brand, { flex: 1 }]}>Luma</Text>
             {owner && <Pressable style={[s.chip, { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 7 }]}
-              accessibilityRole="button" disabled={busy} onPress={() => { setGalleryError(""); setGalleryOpen(true); }}>
+              accessibilityRole="button" disabled={busy} onPress={() => { Keyboard.dismiss(); setGalleryError(""); setGalleryOpen(true); }}>
               <Picture size={18} color={mint} /><Text style={s.small}>Галерея</Text>
             </Pressable>}
           </View>
           {access?.controls(busy)}
           {frameImage ? (
             <ResultStudio key={opened?.name ?? "live"} image={frameImage} original={baseline} ratio={resultRatio} busy={busy}
-              onEdit={editResult} onCancel={() => request.current?.abort()} onClose={clearFrames} onPanning={setPanning} />
+              onEdit={editResult} onCancel={() => request.current?.abort()} onClose={backToDescription} onOperation={editorOperation} onPanning={setPanning} />
           ) : result ? (
             <>
               <Image
@@ -268,13 +280,6 @@ function Studio({ access }: { access?: MemberAccess }) {
                     ? "Скачать"
                     : "Сохранить или поделиться"}
                 </Text>
-              </Pressable>
-              <Pressable
-                style={[s.action, { backgroundColor: slate }]}
-                onPress={clearFrames}
-              >
-                <ArrowLeft color="white" size={19} />
-                <Text style={s.label}>Вернуться к описанию</Text>
               </Pressable>
             </>
           ) : (
