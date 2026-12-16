@@ -23,6 +23,7 @@ import {
   EyeOff,
 } from "lucide-react-native";
 import type { GateProps } from "./accessTypes";
+import { keyboardBehavior } from "./device";
 import { NavigationModal } from "./NavigationSurface";
 import { iosEndpoint } from "../client";
 import { LumaAccessError, profileError, signInLuma } from "../lumaAuth";
@@ -246,7 +247,7 @@ function Panel({
           <RefreshCw size={20} color={mint} />
         </Pressable>
       }>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior={keyboardBehavior} style={{ flex: 1 }}>
         <ScrollView
           ref={scroll}
           keyboardShouldPersistTaps="handled"
@@ -484,7 +485,7 @@ export default function Access({ children }: GateProps) {
   if (!profile)
     return (
       <SafeAreaView style={s.screen}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={keyboardBehavior}>
           <ScrollView
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[

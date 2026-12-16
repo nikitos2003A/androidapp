@@ -23,8 +23,8 @@
       "bundleIdentifier": "app.luma.assistant"
     },
     "android": {
-      "versionCode": 2,
-      "package": "app.luma.assistant",
+      "versionCode": 10,
+      "package": "app.luma.assistant.studio",
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",

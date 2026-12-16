@@ -42,7 +42,7 @@ export function profileError(action: string, status: number, reason?: string) {
   if (status === 401)
     return new LumaAccessError("session", "Сессия истекла или не принята сервером. Войдите заново.");
   if (status === 403 && action === "me")
-    return new LumaAccessError("membership", "Email и пароль приняты, но аккаунт не подключён к Luma iOS. Администратор может добавить его через «Пользователи → Подключить».");
+    return new LumaAccessError("membership", "Email и пароль приняты, но аккаунт не подключён к Luma Studio. Администратор может добавить его через «Пользователи → Подключить».");
   if (status === 403)
     return new LumaAccessError("permission", "Для этого действия нужен доступ администратора Luma.");
   if (reason === "stale")

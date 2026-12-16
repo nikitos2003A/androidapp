@@ -71,7 +71,7 @@ test("Gallery's real back and system-close callbacks both exit without needing t
 });
 
 test("Result and users paths share the fixed header; locked actions do not close a result", () => {
-  const studio = src("app/index.tsx"), admin = src("platform/access.ios.tsx");
+  const studio = src("app/index.tsx"), admin = src("platform/access.native.tsx");
   assert.match(studio, /<ScreenBackHeader[^>]+testID="result-back"/);
   assert.match(studio, /<ScreenBackHeader[\s\S]*?<KeyboardAvoidingView/);
   assert.match(admin, /<NavigationModal[^>]+backTestID="users-back"/);

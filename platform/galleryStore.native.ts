@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { sweepExports } from "./shareExport";
 import { AppState } from "react-native";
 import { Directory, File, Paths } from "expo-file-system";
 import {
@@ -48,6 +49,7 @@ export function useGalleryLifetime() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     function check() {
       if (timer !== undefined) clearTimeout(timer);
+      sweepExports();
       const expiry = sweep(Date.now());
       emit();
       if (expiry !== undefined) timer = setTimeout(check, Math.max(50, expiry - Date.now()));

@@ -18,7 +18,7 @@ export default function GalleryPanel({ visible, items, error, close, open, remov
         initialNumToRender={8} maxToRenderPerBatch={8} windowSize={5}
         contentContainerStyle={s.body} columnWrapperStyle={s.columns}
         ListHeaderComponent={<View style={s.header}>
-          <Text style={s.note}>Результаты остаются на этом iPhone 48 часов, затем удаляются из галереи. Сохраните нужное заранее.</Text>
+          <Text style={s.note}>Результаты остаются на этом устройстве 48 часов, затем удаляются из галереи. Сохраните нужное заранее.</Text>
           {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
         </View>}
         ListEmptyComponent={<Text style={s.note}>Пока ничего нет. Новые изображения появятся здесь после генерации или правки.</Text>}

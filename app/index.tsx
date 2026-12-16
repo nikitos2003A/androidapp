@@ -8,6 +8,7 @@ import {
   ScrollView,
   TextInput,
   KeyboardAvoidingView,
+  BackHandler,
   Keyboard,
   ActivityIndicator,
   Platform,
@@ -97,6 +98,17 @@ function Studio({ access }: { access?: MemberAccess }) {
     Keyboard.dismiss();
     clearFrames();
   }
+  const showingResult = !!(frameImage || result);
+  useEffect(() => {
+    if (Platform.OS !== "android" || !showingResult) return;
+    // Native modals handle their own Back press via onRequestClose. While an
+    // operation is locked, consume Back without closing the studio or the app.
+    const handler = BackHandler.addEventListener("hardwareBackPress", () => {
+      backToDescription();
+      return true;
+    });
+    return () => handler.remove();
+  }, [showingResult]);
   useEffect(() => {
     if (!owner || (!galleryOpen && !opened)) return;
     function update() {
@@ -233,7 +245,7 @@ function Studio({ access }: { access?: MemberAccess }) {
   }
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: ink }}>
-      {(frameImage || result) && <ScreenBackHeader title="Результат" backLabel="Вернуться к описанию"
+      {showingResult && <ScreenBackHeader title="Результат" backLabel="Вернуться к описанию"
         onBack={backToDescription} disabled={busy || editorBusy} testID="result-back" />}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={keyboardBehavior}>
         <ScrollView
@@ -250,11 +262,11 @@ function Studio({ access }: { access?: MemberAccess }) {
             </View>
             <Text style={[s.brand, { flex: 1 }]}>Luma</Text>
             {owner && <Pressable style={[s.chip, { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 7 }]}
-              accessibilityRole="button" disabled={busy} onPress={() => { Keyboard.dismiss(); setGalleryError(""); setGalleryOpen(true); }}>
+              accessibilityRole="button" disabled={busy || editorBusy} onPress={() => { Keyboard.dismiss(); setGalleryError(""); setGalleryOpen(true); }}>
               <Picture size={18} color={mint} /><Text style={s.small}>Галерея</Text>
             </Pressable>}
           </View>
-          {access?.controls(busy)}
+          {access?.controls(busy || editorBusy)}
           {frameImage ? (
             <ResultStudio key={opened?.name ?? "live"} image={frameImage} original={baseline} ratio={resultRatio} busy={busy}
               onEdit={editResult} onCancel={() => request.current?.abort()} onClose={backToDescription} onOperation={editorOperation} onPanning={setPanning} />

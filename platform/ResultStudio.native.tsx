@@ -2,10 +2,11 @@ import { useRef, useState } from "react";
 import {
   ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View,
 } from "react-native";
-import { isAvailableAsync, shareAsync } from "expo-sharing";
+import { isAvailableAsync } from "expo-sharing";
+import { shareExport } from "./shareExport";
 import { centered, exportRatios, frameCrop, moveFrame, type ExportRatio, type Focus } from "../framing";
 import type { ResultStudioProps } from "./ResultStudio";
-import { createExports, makeEditReference } from "./studioImage.ios";
+import { createExports, makeEditReference } from "./studioImage.native";
 
 const green = "#89f3ce", dark = "#091318", white = "#ffffff", muted = "#adc0c5";
 const labels: Partial<Record<ExportRatio, string>> = { "9:16": "Reels / Stories", "4:5": "Пост", "1:1": "Квадрат" };
@@ -38,11 +39,9 @@ export default function ResultStudio({ image, original, ratio, busy, onEdit, onC
     try {
       if (!(await isAvailableAsync())) throw Error("Не удалось открыть меню сохранения.");
       const file = await createExports(shown, formats.map((r) => ({ ratio: r, focus: frames[r] ?? centered })));
-      try {
-        await shareAsync(file.uri, formats.length > 1
-          ? { mimeType: "application/zip", UTI: "public.zip-archive" }
-          : { mimeType: "image/jpeg", UTI: "public.jpeg" });
-      } finally { if (file.exists) file.delete(); }
+      await shareExport(file, formats.length > 1
+        ? { mimeType: "application/zip", UTI: "public.zip-archive" }
+        : { mimeType: "image/jpeg", UTI: "public.jpeg" });
     } catch { setNotice("Не удалось экспортировать. Попробуйте ещё раз."); }
     finally { lock.current = false; onOperation(false); setOperation(undefined); }
   }
