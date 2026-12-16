@@ -25,6 +25,10 @@ import {
 } from "lucide-react-native";
 import * as Picker from "expo-image-picker";
 import ResultStudio from "../platform/ResultStudio";
+import GalleryPanel from "../platform/GalleryPanel";
+import { listGallery, removeFromGallery, saveToGallery, useGalleryLifetime, watchGallery, type GalleryItem } from "../platform/galleryStore";
+import { activeGalleryRecord } from "../galleryRetention";
+import { composeStylePrompt, styleGroups, stylePresets, type StyleId } from "../lumaStyles";
 import { discardStudioImage, loadStudioImage, type StudioImage } from "../platform/studioImage";
 import { imageData, generate, ratios, type Ratio, type Mode } from "../client";
 import { exportImage, keyboardBehavior, insets } from "../platform/device";
@@ -35,11 +39,11 @@ const mint = "#89f3ce",
   muted = "#adc0c5";
 const sample =
   "Красный парусник на бирюзовом озере под тонким месяцем. Вдали снежные вершины. Японская гравюра на фактурной бумаге.";
-const styles = ["Авто", "Фото", "Аниме", "3D", "Акварель"];
 import Access from "../platform/access";
 import type { MemberAccess } from "../platform/accessTypes";
 export default function Home() {
-  return <Access>{(access) => <Studio access={access} />}</Access>;
+  useGalleryLifetime();
+  return <Access>{(access) => <Studio key={access?.accountId ?? "local"} access={access} />}</Access>;
 }
 function Studio({ access }: { access?: MemberAccess }) {
   const [mode, setMode] = useState<Mode>("text");
@@ -51,7 +55,15 @@ function Studio({ access }: { access?: MemberAccess }) {
     setDraft((prev) => ({ ...prev, [mode]: value }));
   const [source, setSource] = useState<ReturnType<typeof imageData>>();
   const [example, setExample] = useState<ReturnType<typeof imageData>>();
-  const [style, setStyle] = useState(styles[0]);
+  const [style, setStyle] = useState<StyleId>("auto");
+  const [styleGroup, setStyleGroup] = useState(1);
+  const groupOptions = styleGroups[styleGroup].styles;
+  const selectedStyle = stylePresets.find((item) => item.id === style);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [galleryItems, setGalleryItems] = useState<GalleryItem[]>([]);
+  const [galleryError, setGalleryError] = useState("");
+  const [opened, setOpened] = useState<GalleryItem>();
+  const owner = access?.accountId;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
@@ -75,8 +87,50 @@ function Studio({ access }: { access?: MemberAccess }) {
   const clearFrames = () => {
     for (const file of sessionFiles.current) discardStudioImage(file);
     sessionFiles.current.clear();
-    setResult(""); setFrameImage(undefined); setBaseline(undefined); setError(""); setPanning(false);
+    setResult(""); setFrameImage(undefined); setBaseline(undefined); setError(""); setPanning(false); setOpened(undefined);
   };
+  useEffect(() => {
+    if (!owner || (!galleryOpen && !opened)) return;
+    function update() {
+      if (opened && !activeGalleryRecord(opened, Date.now())) {
+        request.current?.abort();
+        clearFrames();
+        setError("Срок хранения изображения в галерее истёк.");
+      }
+      if (!galleryOpen || !owner) return;
+      try { setGalleryItems(listGallery(owner)); }
+      catch { setGalleryItems([]); setGalleryError("Не удалось прочитать галерею."); }
+    }
+    const stop = watchGallery(update);
+    update();
+    return stop;
+  }, [owner, galleryOpen, opened]);
+  function saveResult(image: StudioImage, format: Ratio) {
+    if (!owner) return;
+    try { saveToGallery(owner, image, format); }
+    catch { setError("Не удалось сохранить в галерею. Результат можно экспортировать."); }
+  }
+  function openGalleryImage(item: GalleryItem) {
+    if (busy || !owner) return;
+    try {
+      const current = listGallery(owner).find((file) => file.name === item.name);
+      if (!current) { setGalleryItems(listGallery(owner)); setGalleryError("Изображение уже удалено или истёк срок хранения."); return; }
+      clearFrames();
+      setOpened(current);
+      setResultRatio(current.ratio);
+      setFrameImage({ uri: current.uri, width: current.width, height: current.height });
+      setGalleryOpen(false);
+      scroll.current?.scrollTo({ y: 0 });
+    } catch { setGalleryError("Не удалось открыть изображение."); }
+  }
+  function deleteGalleryImage(item: GalleryItem) {
+    if (!owner) return;
+    try {
+      if (opened?.name === item.name) clearFrames();
+      setGalleryError("");
+      removeFromGallery(owner, item.name);
+    } catch { setGalleryError("Не удалось удалить изображение."); }
+  }
   async function holdImage(uri: string, task: AbortController) {
     const image = await loadStudioImage(uri);
     if (!alive.current || task.signal.aborted) {
@@ -100,11 +154,9 @@ function Studio({ access }: { access?: MemberAccess }) {
       const next = await holdImage(uri, task);
       if (!next) return false;
       if (!baseline) setBaseline(frameImage);
-      else {
-        discardStudioImage(frameImage);
-        sessionFiles.current.delete(frameImage);
-      }
+      else if (sessionFiles.current.delete(frameImage)) discardStudioImage(frameImage);
       setFrameImage(next);
+      saveResult(next, resultRatio);
       scroll.current?.scrollTo({ y: 0 });
       return true;
     } catch (e) {
@@ -141,7 +193,7 @@ function Studio({ access }: { access?: MemberAccess }) {
     try {
       const uri = await generate(
         mode,
-        prompt.trim() + (style === styles[0] ? "" : "\nСтиль: " + style),
+        composeStylePrompt(prompt, style),
         source?.data,
         task.signal,
         example?.data,
@@ -152,7 +204,7 @@ function Studio({ access }: { access?: MemberAccess }) {
         if (access) {
           try {
             const local = await holdImage(uri, task);
-            if (local) { setResultRatio(ratio); setFrameImage(local); }
+            if (local) { setResultRatio(ratio); setFrameImage(local); saveResult(local, ratio); }
           } catch {
             if (!task.signal.aborted && alive.current) {
               setResult(uri);
@@ -184,11 +236,15 @@ function Studio({ access }: { access?: MemberAccess }) {
             <View style={s.logo}>
               <Sparkles size={22} color={ink} />
             </View>
-            <Text style={s.brand}>Luma</Text>
+            <Text style={[s.brand, { flex: 1 }]}>Luma</Text>
+            {owner && <Pressable style={[s.chip, { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 7 }]}
+              accessibilityRole="button" disabled={busy} onPress={() => { setGalleryError(""); setGalleryOpen(true); }}>
+              <Picture size={18} color={mint} /><Text style={s.small}>Галерея</Text>
+            </Pressable>}
           </View>
           {access?.controls(busy)}
           {frameImage ? (
-            <ResultStudio image={frameImage} original={baseline} ratio={resultRatio} busy={busy}
+            <ResultStudio key={opened?.name ?? "live"} image={frameImage} original={baseline} ratio={resultRatio} busy={busy}
               onEdit={editResult} onCancel={() => request.current?.abort()} onClose={clearFrames} onPanning={setPanning} />
           ) : result ? (
             <>
@@ -421,21 +477,25 @@ function Studio({ access }: { access?: MemberAccess }) {
                 </View>
               )}
               <View style={{ gap: 10 }}>
-                <Text style={s.label}>Стиль</Text>
+                <Text style={s.label}>Стиль · {selectedStyle?.label ?? "Авто"}</Text>
                 <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
-                  {styles.map((item) => (
-                    <Pressable
-                      disabled={busy}
-                      key={item}
-                      style={[s.chip, item === style && s.selected]}
-                      onPress={() => setStyle(item)}
-                    >
-                      <Text style={{ color: item === style ? mint : muted }}>
-                        {item}
-                      </Text>
+                  {styleGroups.slice(1).map((group, i) => <Pressable key={group.label}
+                    accessibilityRole="tab" accessibilityState={{ selected: i + 1 === styleGroup }}
+                    disabled={busy} style={[s.chip, s.tap, i + 1 === styleGroup && s.selected]}
+                    onPress={() => setStyleGroup(i + 1)}>
+                    <Text style={{ color: i + 1 === styleGroup ? mint : muted }}>{group.label}</Text>
+                  </Pressable>)}
+                </View>
+                <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>
+                  {[styleGroups[0].styles[0], ...groupOptions].map((item) => (
+                    <Pressable disabled={busy} key={item.id} accessibilityRole="button"
+                      accessibilityState={{ selected: style === item.id }}
+                      style={[s.chip, s.tap, item.id === style && s.selected]} onPress={() => setStyle(item.id)}>
+                      <Text style={{ color: item.id === style ? mint : muted }}>{item.label}</Text>
                     </Pressable>
                   ))}
                 </View>
+                {!!selectedStyle?.hint && <Text style={s.hint}>{selectedStyle.hint}</Text>}
               </View>
               <Pressable
                 disabled={disabled}
@@ -478,6 +538,8 @@ function Studio({ access }: { access?: MemberAccess }) {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+      {owner && <GalleryPanel visible={galleryOpen} items={galleryItems} error={galleryError}
+        close={() => setGalleryOpen(false)} open={openGalleryImage} remove={deleteGalleryImage} />}
     </SafeAreaView>
   );
 }
@@ -554,6 +616,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: slate,
   },
+  tap: { minHeight: 44, justifyContent: "center" },
   action: {
     flexDirection: "row",
     alignItems: "center",

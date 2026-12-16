@@ -1,4 +1,5 @@
 import Expo
+import Foundation
 import React
 import ReactAppDependencyProvider
 
@@ -13,6 +14,7 @@ public class AppDelegate: ExpoAppDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
+    excludeTemporaryGalleryFromBackup()
     let delegate = ReactNativeDelegate()
     let factory = ExpoReactNativeFactory(delegate: delegate)
     delegate.dependencyProvider = RCTAppDependencyProvider()
@@ -30,6 +32,20 @@ public class AppDelegate: ExpoAppDelegate {
 #endif
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  private func excludeTemporaryGalleryFromBackup() {
+    do {
+      let documents = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
+                                                  appropriateFor: nil, create: true)
+      var gallery = documents.appendingPathComponent("LumaGallery", isDirectory: true)
+      try FileManager.default.createDirectory(at: gallery, withIntermediateDirectories: true)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try gallery.setResourceValues(values)
+    } catch {
+      NSLog("Unable to configure local Luma gallery directory")
+    }
   }
 
   // Linking API

@@ -408,7 +408,7 @@ function Panel({
   );
 }
 export default function Access({ children }: GateProps) {
-  const [profile, setProfile] = useState<Profile>();
+  const [profile, setProfile] = useState<Profile & {accountId?: string}>();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -434,8 +434,10 @@ export default function Access({ children }: GateProps) {
     const rev = epoch.current;
     try {
       const next = await call<Profile>("me", {}, freshToken);
+      // Get the authenticated ID for local storage; a gallery lookup must not block login.
+      const accountId = await supa.auth.getSession().then(({ data }) => data.session?.user.id).catch(() => undefined);
       if (rev === epoch.current) {
-        setProfile(next);
+        setProfile({ ...next, accountId });
         setRetryAccess(false);
         setError("");
       }
@@ -530,6 +532,7 @@ export default function Access({ children }: GateProps) {
     <>
       {children({
         balance: profile.balance,
+        accountId: profile.accountId,
         token,
         refresh,
         controls: (locked) => (

@@ -1,7 +1,7 @@
 name: Luma unsigned IPA
 on:
   push:
-    branches: [build/luma-ipa, ios/stable-0.3.0, ios/luma-0.3.3]
+    branches: [build/luma-ipa, ios/stable-0.3.0, ios/luma-0.3.4]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --no-audit && npm run check && npm test && node --disable-warning=ExperimentalWarning --test tests/framing.mjs tests/luma-auth.mjs
+      - run: npm ci --no-audit && npm run check && npm test && node --disable-warning=ExperimentalWarning --test tests/framing.mjs tests/luma-auth.mjs tests/luma-gallery-styles.mjs
       - run: pod install --project-directory=ios
       - name: Build for iPhone
         env:
@@ -44,7 +44,7 @@ jobs:
           compression-level: 0
           if-no-files-found: error
   publish-studio:
-    if: github.ref == 'refs/heads/ios/luma-0.3.3'
+    if: github.ref == 'refs/heads/ios/luma-0.3.4'
     needs: ipa
     runs-on: ubuntu-latest
     permissions:
@@ -60,7 +60,7 @@ jobs:
           BUILD_SHA: ${{ github.sha }}
         run: |
           sha256sum --check Luma-unsigned.ipa.sha256
-          gh release create v0.3.3 Luma-unsigned.ipa Luma-unsigned.ipa.sha256 \
+          gh release create v0.3.4 Luma-unsigned.ipa Luma-unsigned.ipa.sha256 \
             --target "$BUILD_SHA" --prerelease --latest=false \
-            --title "Luma 0.3.3 для iOS · Исправление входа" \
-            --notes "Раздельная проверка пароля и доступа к Luma, повторная проверка доступа без ввода пароля при сбое сети и подсказки для подключения аккаунта. iOS 15.1+. IPA не подписан."
+            --title "Luma 0.3.4 для iOS · Галерея и стили" \
+            --notes "Локальная галерея на 48 часов, 25 вариантов стиля, повторное открытие и экспорт сохранённых результатов. iOS 15.1+. IPA не подписан."

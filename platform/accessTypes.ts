@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 export type MemberAccess = {
   balance: number;
+  accountId?: string;
   token: () => Promise<string>;
   refresh: () => Promise<void>;
   controls: (busy: boolean) => ReactNode;
