@@ -25,6 +25,7 @@ import {
 } from "lucide-react-native";
 import type { GateProps } from "./accessTypes";
 import { iosEndpoint } from "../client";
+import { LumaAccessError, profileError, signInLuma } from "../lumaAuth";
 
 const supa = createClient(
   "https://yptnpzpicvbggybzxsts.supabase.co",
@@ -44,37 +45,41 @@ type Profile = { email: string; balance: number; is_admin: boolean };
 type Row = Profile & { user_id: string; revision: number };
 async function token() {
   const { data, error } = await supa.auth.getSession();
-  if (error || !data.session?.access_token) throw Error("Войдите заново.");
+  if (error || !data.session?.access_token) throw new LumaAccessError("session", "Войдите заново.");
   return data.session.access_token;
 }
 async function call<T>(
   action: string,
   fields: Record<string, unknown> = {},
+  freshToken?: string,
 ): Promise<T> {
-  const res = await fetch(iosEndpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: "Bearer " + (await token()),
-    },
-    body: JSON.stringify({ action, ...fields }),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (res.ok) return body;
-  if (res.status === 401) throw Error("Сессия истекла. Войдите заново.");
-  if (res.status === 403)
-    throw Error("Доступ к Luma не предоставлен. Обратитесь к администратору.");
-  if (body.reason === "stale")
-    throw Error("Остаток изменился. Обновите список и повторите.");
-  if (body.reason === "create")
-    throw Error(
-      "Проверьте пароль и email. Если аккаунт уже есть, выберите «Подключить».",
-    );
-  if (body.reason === "enroll")
-    throw Error(
-      "Проверьте, что email подтверждён в Supabase и ещё не добавлен в Luma.",
-    );
-  throw Error("Не удалось выполнить запрос. Проверьте соединение и данные.");
+  const bearer = freshToken ?? await token();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    let res: Response;
+    try {
+      res = await fetch(iosEndpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + bearer,
+        },
+        body: JSON.stringify({ action, ...fields }),
+        signal: controller.signal,
+      });
+    } catch {
+      throw new LumaAccessError("unavailable", action === "me"
+        ? "Вход принят, но сервер Luma не ответил при проверке доступа."
+        : "Сервер Luma не ответил. Проверьте подключение и повторите попытку.");
+    }
+    const body = await res.json().catch(() => undefined);
+    if (!res.ok) throw profileError(action, res.status, body?.reason);
+    if (!body || (action === "me" &&
+        (typeof body.email !== "string" || typeof body.balance !== "number" || typeof body.is_admin !== "boolean")))
+      throw profileError(action, 502);
+    return body as T;
+  } finally { clearTimeout(timeout); }
 }
 function Button({
   label,
@@ -128,6 +133,7 @@ function Credentials({
         keyboardType="email-address"
         autoCapitalize="none"
         autoCorrect={false}
+        spellCheck={false}
         placeholderTextColor="#a1b5b8"
         textContentType={creating ? "none" : "username"}
       />
@@ -142,6 +148,7 @@ function Credentials({
             accessibilityLabel="Пароль"
             secureTextEntry={!show}
             autoCorrect={false}
+            spellCheck={false}
             autoCapitalize="none"
             textContentType={creating ? "newPassword" : "password"}
             placeholderTextColor="#a1b5b8"
@@ -218,6 +225,11 @@ function Panel({
       }
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Не удалось обновить данные");
+      if (action === "create" && e instanceof LumaAccessError &&
+          (e.reason === "create" || e.reason === "enroll")) {
+        setTab("Подключить");
+        setPassword("");
+      }
     } finally {
       setBusy(false);
       scroll.current?.scrollTo({ y: 0 });
@@ -401,12 +413,15 @@ export default function Access({ children }: GateProps) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [panel, setPanel] = useState(false);
+  const [retryAccess, setRetryAccess] = useState(false);
+  const loginLock = useRef(false);
   const [busy, setBusy] = useState(false);
   const epoch = useRef(0);
   async function logout() {
     epoch.current++;
     setPanel(false);
     setProfile(undefined);
+    setRetryAccess(false);
     setPassword("");
     setBusy(true);
     try {
@@ -415,22 +430,29 @@ export default function Access({ children }: GateProps) {
       setBusy(false);
     }
   }
-  async function refresh() {
+  async function loadProfile(freshToken?: string) {
     const rev = epoch.current;
     try {
-      const next = await call<Profile>("me");
+      const next = await call<Profile>("me", {}, freshToken);
       if (rev === epoch.current) {
         setProfile(next);
+        setRetryAccess(false);
         setError("");
       }
     } catch (e) {
-      if (rev === epoch.current) {
-        setError(e instanceof Error ? e.message : "Войдите заново");
-        if (e instanceof Error && /Сессия|Доступ|Войдите/.test(e.message))
-          await logout();
+      if (rev !== epoch.current) return;
+      const kind = e instanceof LumaAccessError ? e.kind : "unavailable";
+      const message = e instanceof Error ? e.message : "Не удалось проверить доступ к Luma.";
+      if (kind === "session" || kind === "membership") {
+        try { await logout(); } catch {}
+        setError(message);
+      } else {
+        setError(message);
+        if (!profile) setRetryAccess(true);
       }
     }
   }
+  async function refresh() { await loadProfile(); }
   useEffect(() => {
     if (!profile) return;
     const listener = AppState.addEventListener("change", (state) => {
@@ -439,28 +461,32 @@ export default function Access({ children }: GateProps) {
     return () => listener.remove();
   }, [!!profile]);
   async function login() {
+    if (loginLock.current || !email.trim() || !password) return;
+    loginLock.current = true;
     setError("");
+    setRetryAccess(false);
     setBusy(true);
     try {
-      const { error } = await supa.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
-      if (error) {
-        setError(
-          error.status === 429
-            ? "Слишком много попыток. Попробуйте позже."
-            : "Проверьте email и пароль.",
-        );
+      const result = await signInLuma((input) => supa.auth.signInWithPassword(input), email, password);
+      if (!result.ok) {
+        setError(result.message);
         return;
       }
       setPassword("");
-      await refresh();
+      await loadProfile(result.token);
     } catch {
-      setError("Проверьте подключение к интернету.");
+      setError("Сервис входа недоступен. Проверьте интернет и повторите попытку.");
     } finally {
+      loginLock.current = false;
       setBusy(false);
     }
+  }
+  async function retryProfile() {
+    if (loginLock.current) return;
+    loginLock.current = true;
+    setBusy(true);
+    try { await loadProfile(); }
+    finally { loginLock.current = false; setBusy(false); }
   }
   if (!profile)
     return (
@@ -479,10 +505,11 @@ export default function Access({ children }: GateProps) {
             />
             <Text style={[s.title, { fontSize: 36 }]}>Luma</Text>
             <Text style={s.note}>
-              Войдите с email и паролем, которые выдал администратор.
+              Используйте общий аккаунт Luma / Vizum. Для входа в студию администратор должен отдельно подключить аккаунт к Luma.
             </Text>
             <Credentials
-              {...{ email, setEmail, password, setPassword, busy }}
+              {...{ email, password, setPassword, busy }}
+              setEmail={(value) => { setEmail(value); setRetryAccess(false); setError(""); }}
             />
             {!!error && (
               <Text style={{ color: "#ffafa4" }} accessibilityRole="alert">
@@ -494,6 +521,7 @@ export default function Access({ children }: GateProps) {
               label={busy ? "Входим…" : "Войти"}
               onPress={login}
             />
+            {retryAccess && <Button disabled={busy} label="Повторить проверку доступа" onPress={retryProfile} />}
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
