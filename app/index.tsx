@@ -24,9 +24,11 @@ import {
   ArrowUpRight,
   BookOpen,
   Share2,
+  Video,
 } from "lucide-react-native";
 import * as Picker from "expo-image-picker";
 import ResultStudio from "../platform/ResultStudio";
+import VideoStudio from "../platform/VideoStudio";
 import GalleryPanel from "../platform/GalleryPanel";
 import PromptCatalogPanel from "../platform/PromptCatalogPanel";
 import { ScreenBackHeader } from "../platform/NavigationSurface";
@@ -64,6 +66,7 @@ function Studio({ access }: { access?: MemberAccess }) {
   const groupOptions = styleGroups[styleGroup].styles;
   const selectedStyle = stylePresets.find((item) => item.id === style);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
   const [promptCatalogOpen, setPromptCatalogOpen] = useState(false);
   const [galleryItems, setGalleryItems] = useState<GalleryItem[]>([]);
   const [galleryError, setGalleryError] = useState("");
@@ -289,6 +292,11 @@ function Studio({ access }: { access?: MemberAccess }) {
             accessibilityRole="button" disabled={busy} testID="prompt-catalog-open"
             onPress={() => { Keyboard.dismiss(); setPromptCatalogOpen(true); }}>
             <BookOpen size={20} color={mint} /><Text style={s.label}>Галерея промптов</Text>
+          </Pressable>}
+          {Platform.OS === "android" && access && owner && !showingResult && <Pressable style={[s.action, { backgroundColor: slate }]}
+            accessibilityRole="button" disabled={busy} testID="video-open"
+            onPress={() => { Keyboard.dismiss(); setVideoOpen(true); }}>
+            <Video size={20} color={mint} /><Text style={s.label}>Создание видео</Text>
           </Pressable>}
           {frameImage ? (
             <ResultStudio key={opened?.name ?? "live"} image={frameImage} original={baseline} ratio={resultRatio} busy={busy}
@@ -578,6 +586,7 @@ function Studio({ access }: { access?: MemberAccess }) {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+      {Platform.OS === "android" && access && owner && videoOpen && <VideoStudio token={access.token} accountId={owner} close={() => setVideoOpen(false)} />}
       {owner && <GalleryPanel visible={galleryOpen} items={galleryItems} error={galleryError}
         close={() => setGalleryOpen(false)} open={openGalleryImage} remove={deleteGalleryImage} />}
       {access && promptCatalogOpen && <PromptCatalogPanel visible token={access.token}

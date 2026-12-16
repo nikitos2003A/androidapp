@@ -89,11 +89,11 @@ android {
 
     namespace 'app.luma.assistant'
     defaultConfig {
-        applicationId 'app.luma.assistant.studio.catalog'
+        applicationId 'app.luma.assistant.studio.video'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 11
-        versionName "0.3.6"
+        versionCode 12
+        versionName "0.3.7"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Luma",
     "icon": "./assets/icon.png",
-    "version": "0.3.6",
+    "version": "0.3.7",
     "slug": "luma-assistant",
     "scheme": "luma",
     "plugins": [
@@ -23,8 +23,8 @@
       "bundleIdentifier": "app.luma.assistant"
     },
     "android": {
-      "versionCode": 11,
-      "package": "app.luma.assistant.studio.catalog",
+      "versionCode": 12,
+      "package": "app.luma.assistant.studio.video",
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
