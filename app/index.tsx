@@ -11,6 +11,7 @@ import {
   BackHandler,
   Keyboard,
   ActivityIndicator,
+  Alert,
   Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -21,11 +22,13 @@ import {
   ImagePlus,
   X,
   ArrowUpRight,
+  BookOpen,
   Share2,
 } from "lucide-react-native";
 import * as Picker from "expo-image-picker";
 import ResultStudio from "../platform/ResultStudio";
 import GalleryPanel from "../platform/GalleryPanel";
+import PromptCatalogPanel from "../platform/PromptCatalogPanel";
 import { ScreenBackHeader } from "../platform/NavigationSurface";
 import { listGallery, removeFromGallery, saveToGallery, useGalleryLifetime, watchGallery, type GalleryItem } from "../platform/galleryStore";
 import { activeGalleryRecord } from "../galleryRetention";
@@ -61,6 +64,7 @@ function Studio({ access }: { access?: MemberAccess }) {
   const groupOptions = styleGroups[styleGroup].styles;
   const selectedStyle = stylePresets.find((item) => item.id === style);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [promptCatalogOpen, setPromptCatalogOpen] = useState(false);
   const [galleryItems, setGalleryItems] = useState<GalleryItem[]>([]);
   const [galleryError, setGalleryError] = useState("");
   const [opened, setOpened] = useState<GalleryItem>();
@@ -142,6 +146,20 @@ function Studio({ access }: { access?: MemberAccess }) {
       setGalleryOpen(false);
       scroll.current?.scrollTo({ y: 0 });
     } catch { setGalleryError("Не удалось открыть изображение."); }
+  }
+  function useCatalogPrompt(value: string) {
+    const apply = () => {
+      setMode("text");
+      setDraft((previous) => ({ ...previous, text: value }));
+      setStyle("auto");
+      setError("");
+      setPromptCatalogOpen(false);
+    };
+    if (draft.text.trim() && draft.text.trim() !== value.trim()) {
+      Alert.alert("Заменить описание?", "Текущий текст будет заменён выбранным промптом.", [
+        { text: "Отмена", style: "cancel" }, { text: "Заменить", onPress: apply },
+      ]);
+    } else apply();
   }
   function deleteGalleryImage(item: GalleryItem) {
     if (!owner) return;
@@ -267,6 +285,11 @@ function Studio({ access }: { access?: MemberAccess }) {
             </Pressable>}
           </View>
           {access?.controls(busy || editorBusy)}
+          {access && !frameImage && !result && <Pressable style={[s.action, { backgroundColor: slate }]}
+            accessibilityRole="button" disabled={busy} testID="prompt-catalog-open"
+            onPress={() => { Keyboard.dismiss(); setPromptCatalogOpen(true); }}>
+            <BookOpen size={20} color={mint} /><Text style={s.label}>Галерея промптов</Text>
+          </Pressable>}
           {frameImage ? (
             <ResultStudio key={opened?.name ?? "live"} image={frameImage} original={baseline} ratio={resultRatio} busy={busy}
               onEdit={editResult} onCancel={() => request.current?.abort()} onClose={backToDescription} onOperation={editorOperation} onPanning={setPanning} />
@@ -557,6 +580,8 @@ function Studio({ access }: { access?: MemberAccess }) {
       </KeyboardAvoidingView>
       {owner && <GalleryPanel visible={galleryOpen} items={galleryItems} error={galleryError}
         close={() => setGalleryOpen(false)} open={openGalleryImage} remove={deleteGalleryImage} />}
+      {access && promptCatalogOpen && <PromptCatalogPanel visible token={access.token}
+        close={() => setPromptCatalogOpen(false)} usePrompt={useCatalogPrompt} />}
     </SafeAreaView>
   );
 }

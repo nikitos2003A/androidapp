@@ -25,6 +25,7 @@ import {
 import type { GateProps } from "./accessTypes";
 import { keyboardBehavior } from "./device";
 import { NavigationModal } from "./NavigationSurface";
+import PromptCatalogAdmin from "./PromptCatalogAdmin.native";
 import { iosEndpoint } from "../client";
 import { LumaAccessError, profileError, signInLuma } from "../lumaAuth";
 
@@ -240,8 +241,8 @@ function Panel({
     void run("list");
   }, []);
   return (
-    <NavigationModal visible title="Пользователи" backLabel="Вернуться в студию" onBack={close}
-      backTestID="users-back" action={
+    <NavigationModal visible title={tab === "Промпты" ? "Промпты" : "Пользователи"} backLabel="Вернуться в студию" onBack={close}
+      backTestID="users-back" action={tab !== "Промпты" &&
         <Pressable style={s.headerAction} disabled={busy} onPress={() => run("list")}
           accessibilityRole="button" accessibilityLabel="Обновить список">
           <RefreshCw size={20} color={mint} />
@@ -256,13 +257,14 @@ function Panel({
           automaticallyAdjustContentInsets={false}
           contentContainerStyle={s.body}
         >
-          <View style={s.row}>
-            {["Квоты", "Создать", "Подключить"].map((label) => (
+          <View style={[s.row, { flexWrap: "wrap" }]}>
+            {["Квоты", "Создать", "Подключить", "Промпты"].map((label) => (
               <Pressable
                 key={label}
                 disabled={busy}
                 style={[s.tab, tab === label && { backgroundColor: "#21463f" }]}
                 onPress={() => {
+                  Keyboard.dismiss();
                   setTab(label);
                   setMessage("");
                   setPassword("");
@@ -285,7 +287,7 @@ function Panel({
               {message}
             </Text>
           )}
-          {tab === "Квоты" ? (
+          {tab === "Промпты" ? <PromptCatalogAdmin token={token} /> : tab === "Квоты" ? (
             <>
               {selected && (
                 <View style={s.card}>

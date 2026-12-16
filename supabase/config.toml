@@ -8,3 +8,7 @@ verify_jwt = false
 
 [functions.luma-ios]
 verify_jwt = false
+
+[functions.luma-prompt-catalog]
+# Validate the actual Auth user and Luma membership inside the function.
+verify_jwt = false

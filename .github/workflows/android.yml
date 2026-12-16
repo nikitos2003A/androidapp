@@ -1,7 +1,7 @@
 name: Luma APK
 on:
   push:
-    branches: [main, feature/nyxos-voice-images, feature/image-studio, android/luma-0.3.5]
+    branches: [main, feature/nyxos-voice-images, feature/image-studio, studio/luma-0.3.6]
     paths-ignore: ['**.md', 'screenshots/**', 'ios/**']
   workflow_dispatch:
 permissions:
@@ -28,8 +28,8 @@ jobs:
       - run: npm ci --no-audit
       - run: npm run check && npm test
       - name: Run companion studio tests
-        if: github.ref == 'refs/heads/android/luma-0.3.5'
-        run: node --disable-warning=ExperimentalWarning --test tests/framing.mjs tests/luma-auth.mjs tests/luma-gallery-styles.mjs tests/luma-navigation.mjs
+        if: github.ref == 'refs/heads/studio/luma-0.3.6'
+        run: node --disable-warning=ExperimentalWarning --test tests/framing.mjs tests/luma-auth.mjs tests/luma-gallery-styles.mjs tests/luma-navigation.mjs tests/luma-prompt-catalog.mjs
       - name: Assemble standalone test APK
         working-directory: android
         env:
@@ -44,11 +44,11 @@ jobs:
           "$signer" verify Luma.apk
           sha256sum Luma.apk > Luma.apk.sha256
       - name: Verify studio APK metadata
-        if: github.ref == 'refs/heads/android/luma-0.3.5'
+        if: github.ref == 'refs/heads/studio/luma-0.3.6'
         run: |
           aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
           "$aapt" dump badging Luma.apk > apk-badging.txt
-          grep -F "package: name='app.luma.assistant.studio' versionCode='10' versionName='0.3.5'" apk-badging.txt
+          grep -F "package: name='app.luma.assistant.studio.catalog' versionCode='11' versionName='0.3.6'" apk-badging.txt
           grep -F "'arm64-v8a'" apk-badging.txt
           unzip -tq Luma.apk
           unzip -l Luma.apk | grep -F 'assets/index.android.bundle'
@@ -62,7 +62,7 @@ jobs:
           retention-days: 14
           compression-level: 0
   launch-smoke:
-    if: github.ref == 'refs/heads/android/luma-0.3.5'
+    if: github.ref == 'refs/heads/studio/luma-0.3.6'
     needs: apk
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -85,7 +85,17 @@ jobs:
             echo "Android launch check skipped: runner could not download its emulator image." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          printf 'no\n' | "$avdmanager" create avd --force --name LumaSmoke --package "$image"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/luma-android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          if ! printf 'no\n' | "$avdmanager" create avd --force --name LumaSmoke --package "$image" --path "$ANDROID_AVD_HOME/LumaSmoke.avd"; then
+            echo "Android launch check skipped: runner could not create the virtual device." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx LumaSmoke; then
+            echo "Android launch check skipped: runner could not locate the virtual device." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           "$ANDROID_HOME/emulator/emulator" -avd LumaSmoke -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/luma-emulator.log" 2>&1 &
           trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
@@ -97,7 +107,7 @@ jobs:
           adb shell input keyevent 82
           adb logcat -c
           adb install Luma.apk
-          adb shell am start -W -n app.luma.assistant.studio/app.luma.assistant.MainActivity
+          adb shell am start -W -n app.luma.assistant.studio.catalog/app.luma.assistant.MainActivity
           for i in {1..8}; do
             if timeout 12 adb shell uiautomator dump /sdcard/luma-smoke.xml >/dev/null 2>&1; then
               adb exec-out cat /sdcard/luma-smoke.xml > "$RUNNER_TEMP/luma-smoke.xml"
@@ -111,7 +121,7 @@ jobs:
           adb logcat -d -s AndroidRuntime ReactNativeJS | tail -100
           exit 1
   publish-studio:
-    if: github.ref == 'refs/heads/android/luma-0.3.5'
+    if: github.ref == 'refs/heads/studio/luma-0.3.6'
     needs: [apk, launch-smoke]
     runs-on: ubuntu-latest
     permissions:
@@ -127,7 +137,7 @@ jobs:
           BUILD_SHA: ${{ github.sha }}
         run: |
           sha256sum --check Luma.apk.sha256
-          gh release create v0.3.5-android Luma.apk Luma.apk.sha256 \
+          gh release create v0.3.6-android Luma.apk Luma.apk.sha256 \
             --target "$BUILD_SHA" --prerelease --latest=false \
-            --title "Luma Studio 0.3.5 для Android" \
-            --notes "Галерея на 48 часов, 25 стилей, подгонка кадра, точечные правки и экспорт JPEG/ZIP. Использует тот же аккаунт и доступ, что iOS. Тестовый APK устанавливается отдельно от старой Luma."
+            --title "Luma Studio 0.3.6 для Android" \
+            --notes "Галерея промптов с фото и публикация карточек через админ-панель. Использует тот же аккаунт и доступ, что iOS. Тестовый APK устанавливается рядом с предыдущими сборками Android."

@@ -1,7 +1,7 @@
 name: Luma unsigned IPA
 on:
   push:
-    branches: [build/luma-ipa, ios/stable-0.3.0, ios/luma-0.3.5]
+    branches: [build/luma-ipa, ios/stable-0.3.0, studio/luma-0.3.6]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --no-audit && npm run check && npm test && node --disable-warning=ExperimentalWarning --test tests/framing.mjs tests/luma-auth.mjs tests/luma-gallery-styles.mjs tests/luma-navigation.mjs
+      - run: npm ci --no-audit && npm run check && npm test && node --disable-warning=ExperimentalWarning --test tests/framing.mjs tests/luma-auth.mjs tests/luma-gallery-styles.mjs tests/luma-navigation.mjs tests/luma-prompt-catalog.mjs
       - run: pod install --project-directory=ios
       - name: Build for iPhone
         env:
@@ -44,7 +44,7 @@ jobs:
           compression-level: 0
           if-no-files-found: error
   publish-studio:
-    if: github.ref == 'refs/heads/ios/luma-0.3.5'
+    if: github.ref == 'refs/heads/studio/luma-0.3.6'
     needs: ipa
     runs-on: ubuntu-latest
     permissions:
@@ -60,7 +60,7 @@ jobs:
           BUILD_SHA: ${{ github.sha }}
         run: |
           sha256sum --check Luma-unsigned.ipa.sha256
-          gh release create v0.3.5 Luma-unsigned.ipa Luma-unsigned.ipa.sha256 \
+          gh release create v0.3.6 Luma-unsigned.ipa Luma-unsigned.ipa.sha256 \
             --target "$BUILD_SHA" --prerelease --latest=false \
-            --title "Luma 0.3.5 для iOS · Исправление навигации" \
-            --notes "Закреплённая кнопка «Назад» на экранах галереи, результата и пользователей. Галерея на 48 часов и 25 стилей сохранены. iOS 15.1+. IPA не подписан."
+            --title "Luma 0.3.6 для iOS · Каталог промптов" \
+            --notes "Галерея промптов с фото, подстановка текста без запуска генерации и публикация карточек через админ-панель. iOS 15.1+. IPA не подписан."
