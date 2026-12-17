@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import {
-  ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import { isAvailableAsync } from "expo-sharing";
 import { shareExport } from "./shareExport";
 import { centered, exportRatios, frameCrop, moveFrame, type ExportRatio, type Focus } from "../framing";
+import { iosImageSize, iosImageSizeLabel } from "../iosImageSize";
 import type { ResultStudioProps } from "./ResultStudio";
 import { createExports, makeEditReference } from "./studioImage.native";
 
@@ -12,7 +13,9 @@ const green = "#89f3ce", dark = "#091318", white = "#ffffff", muted = "#adc0c5";
 const labels: Partial<Record<ExportRatio, string>> = { "9:16": "Reels / Stories", "4:5": "Пост", "1:1": "Квадрат" };
 
 export default function ResultStudio({ image, original, ratio, busy, onEdit, onCancel, onClose, onPanning, onOperation }: ResultStudioProps) {
-  const [active, setActive] = useState<ExportRatio>(ratio);
+  const squareOnly = Platform.OS === "ios";
+  const [selected, setActive] = useState<ExportRatio>(ratio);
+  const active = squareOnly ? "1:1" : selected;
   const [frames, setFrames] = useState<Partial<Record<ExportRatio, Focus>>>({});
   const [guides, setGuides] = useState(true);
   const [comparing, setComparing] = useState(false);
@@ -38,7 +41,7 @@ export default function ResultStudio({ image, original, ratio, busy, onEdit, onC
     setOperation("share"); setNotice("");
     try {
       if (!(await isAvailableAsync())) throw Error("Не удалось открыть меню сохранения.");
-      const file = await createExports(shown, formats.map((r) => ({ ratio: r, focus: frames[r] ?? centered })));
+      const file = await createExports(shown, formats.map((r) => ({ ratio: r, focus: frames[r] ?? centered })), squareOnly ? iosImageSize : undefined);
       await shareExport(file, formats.length > 1
         ? { mimeType: "application/zip", UTI: "public.zip-archive" }
         : { mimeType: "image/jpeg", UTI: "public.jpeg" });
@@ -58,9 +61,9 @@ export default function ResultStudio({ image, original, ratio, busy, onEdit, onC
   }
   return <View style={s.root}>
     <Text style={s.title}>1. Подогнать кадр</Text>
-    <View style={s.row}>{exportRatios.map((r) =>
+    {!squareOnly && <View style={s.row}>{exportRatios.map((r) =>
       <Button key={r} text={labels[r] ? r + " · " + labels[r] : r} selected={r === active} disabled={disabled} onPress={() => setActive(r)} />
-    )}</View>
+    )}</View>}
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {scale > 0 && <View style={[s.frame, { width: frameWidth, height: area.height * scale }]}
         accessibilityLabel={"Кадр " + active}
@@ -105,12 +108,17 @@ export default function ResultStudio({ image, original, ratio, busy, onEdit, onC
     <Button text={operation === "edit" ? "Вносим правку…" : "Применить правку"} primary
       disabled={disabled || !instruction.trim()} onPress={() => void edit()} />
     {busy && operation === "edit" && <Button text="Прекратить ожидание" onPress={onCancel} />}
+    {squareOnly ? <>
+      <Text style={s.title}>3. Сохранить изображение</Text>
+      <Button text={"Сохранить JPEG · " + iosImageSizeLabel} primary disabled={disabled} onPress={() => void share(["1:1"])} />
+    </> : <>
     <Text style={s.title}>3. Сохранить форматы</Text>
     <Text style={s.hint}>Выберите несколько форматов для ZIP или сохраните текущий кадр как JPEG. Экспорт не расходует генерации.</Text>
     <View style={s.row}>{exportRatios.map((r) => <Button key={r} text={r} selected={picked.includes(r)} disabled={disabled}
       onPress={() => setPicked((previous) => previous.includes(r) ? previous.filter((item) => item !== r) : [...previous, r])} />)}</View>
     <Button text={picked.length > 1 ? "Поделиться ZIP (" + picked.length + ")" : "Сохранить JPEG " + (picked[0] ?? active)}
       primary disabled={disabled} onPress={() => void share(picked.length ? picked : [active])} />
+    </>}
     {operation === "share" && <ActivityIndicator color={green} />}
     {!!notice && <Text accessibilityRole="alert" style={s.notice}>{notice}</Text>}
     <Button text="Вернуться к описанию" disabled={disabled} onPress={onClose} />

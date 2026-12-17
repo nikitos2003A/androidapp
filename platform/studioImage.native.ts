@@ -9,7 +9,7 @@ const temporary = (suffix: string) => new File(Paths.cache, "luma-" + Date.now()
 const remove = (file: File) => { try { if (file.exists) file.delete(); } catch {} };
 const JPEG_LIMIT = 6_990_508;
 
-export async function loadStudioImage(uri: string) {
+export async function loadStudioImage(uri: string, squareSize?: number) {
   const source = temporary(".img");
   try {
     if (uri.startsWith("https://")) await File.downloadFileAsync(uri, source);
@@ -19,6 +19,17 @@ export async function loadStudioImage(uri: string) {
     const ref = await ImageManipulator.manipulate(source.uri).renderAsync();
     try {
       if (ref.width < 16 || ref.height < 16) throw Error("Изображение слишком маленькое.");
+      if (squareSize && (ref.width !== squareSize || ref.height !== squareSize)) {
+        const area = frameCrop(ref.width, ref.height, "1:1");
+        const context = ImageManipulator.manipulate(ref);
+        if (area.width !== ref.width || area.height !== ref.height) context.crop(area);
+        if (area.width !== squareSize) context.resize({ width: squareSize, height: squareSize });
+        const square = await context.renderAsync();
+        try {
+          const file = await square.saveAsync({ format: SaveFormat.PNG });
+          return { uri: file.uri, width: square.width, height: square.height };
+        } finally { square.release(); }
+      }
       const file = await ref.saveAsync({ format: SaveFormat.PNG });
       return { uri: file.uri, width: ref.width, height: ref.height };
     } finally { ref.release(); }
@@ -46,14 +57,16 @@ export async function makeEditReference(image: StudioImage) {
   throw Error("Не удалось подготовить исходник размером до 5 МБ.");
 }
 
-export async function createExports(image: StudioImage, frames: { ratio: ExportRatio; focus: Focus }[]) {
+export async function createExports(image: StudioImage, frames: { ratio: ExportRatio; focus: Focus }[], squareSize?: number) {
   if (!frames.length) throw Error("Выберите формат.");
   const files: File[] = [];
   let archive: File | undefined;
   try {
     for (const { ratio, focus } of frames) {
       const area = frameCrop(image.width, image.height, ratio, focus);
-      const ref: ImageRef = await ImageManipulator.manipulate(image.uri).crop(area).renderAsync();
+      const context = ImageManipulator.manipulate(image.uri).crop(area);
+      if (squareSize && area.width !== squareSize) context.resize({ width: squareSize, height: squareSize });
+      const ref: ImageRef = await context.renderAsync();
       try {
         const output = await ref.saveAsync({ format: SaveFormat.JPEG, compress: 0.94 });
         files.push(new File(output.uri));

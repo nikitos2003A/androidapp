@@ -35,6 +35,7 @@ import { activeGalleryRecord } from "../galleryRetention";
 import { composeStylePrompt, styleGroups, stylePresets, type StyleId } from "../lumaStyles";
 import { discardStudioImage, loadStudioImage, type StudioImage } from "../platform/studioImage";
 import { imageData, generate, ratios, type Ratio, type Mode } from "../client";
+import { iosImageSize, iosImageSizeLabel } from "../iosImageSize";
 import { exportImage, keyboardBehavior, insets } from "../platform/device";
 
 const mint = "#89f3ce",
@@ -52,6 +53,8 @@ export default function Home() {
 function Studio({ access }: { access?: MemberAccess }) {
   const [mode, setMode] = useState<Mode>("text");
   const [ratio, setRatio] = useState<Ratio>("1:1");
+  const squareOnly = Platform.OS === "ios";
+  const generationRatio = squareOnly ? "1:1" : ratio;
   const edit = mode === "reference";
   const [draft, setDraft] = useState({ text: "", reference: "" });
   const prompt = draft[mode];
@@ -170,7 +173,7 @@ function Studio({ access }: { access?: MemberAccess }) {
     } catch { setGalleryError("Не удалось удалить изображение."); }
   }
   async function holdImage(uri: string, task: AbortController) {
-    const image = await loadStudioImage(uri);
+    const image = await loadStudioImage(uri, squareOnly ? iosImageSize : undefined);
     if (!alive.current || task.signal.aborted) {
       discardStudioImage(image);
       return;
@@ -188,13 +191,14 @@ function Studio({ access }: { access?: MemberAccess }) {
       const token = await access.token();
       const uri = await generate("reference",
         "Внеси только эту правку: " + instruction + "\nСохрани остальное без изменений: композицию, детали, стиль и цвета, если правка не требует обратного.",
-        reference, task.signal, undefined, token, resultRatio);
+        reference, task.signal, undefined, token, squareOnly ? "1:1" : resultRatio);
       const next = await holdImage(uri, task);
       if (!next) return false;
       if (!baseline) setBaseline(frameImage);
       else if (sessionFiles.current.delete(frameImage)) discardStudioImage(frameImage);
       setFrameImage(next);
-      saveResult(next, resultRatio);
+      if (squareOnly) setResultRatio("1:1");
+      saveResult(next, squareOnly ? "1:1" : resultRatio);
       scroll.current?.scrollTo({ y: 0 });
       return true;
     } catch (e) {
@@ -236,17 +240,17 @@ function Studio({ access }: { access?: MemberAccess }) {
         task.signal,
         example?.data,
         access ? await access.token() : undefined,
-        ratio,
+        generationRatio,
       );
       if (!task.signal.aborted && alive.current) {
         if (access) {
           try {
             const local = await holdImage(uri, task);
-            if (local) { setResultRatio(ratio); setFrameImage(local); saveResult(local, ratio); }
+            if (local) { setResultRatio(generationRatio); setFrameImage(local); saveResult(local, generationRatio); }
           } catch {
             if (!task.signal.aborted && alive.current) {
-              setResult(uri);
-              setError("Редактор не смог открыть файл. Доступен оригинал.");
+              if (!squareOnly) setResult(uri);
+              setError(squareOnly ? "Не удалось подготовить изображение 1024 × 1024 px." : "Редактор не смог открыть файл. Доступен оригинал.");
             }
           }
         } else setResult(uri);
@@ -466,7 +470,8 @@ function Studio({ access }: { access?: MemberAccess }) {
                   }
                 />
               </View>
-              {access && (
+              {squareOnly && <Text style={s.label}>Размер · {iosImageSizeLabel}</Text>}
+              {access && !squareOnly && (
                 <View style={{ gap: 10 }}>
                   <Text style={s.label}>Соотношение сторон</Text>
                   <View style={[s.row, { flexWrap: "wrap", gap: 6 }]}>

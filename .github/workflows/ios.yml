@@ -1,7 +1,7 @@
 name: Luma unsigned IPA
 on:
   push:
-    branches: [build/luma-ipa, ios/stable-0.3.0, studio/luma-0.3.6]
+    branches: [build/luma-ipa, ios/stable-0.3.0, studio/luma-0.3.6, ios/luma-square-1024]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --no-audit && npm run check && npm test && node --disable-warning=ExperimentalWarning --test tests/framing.mjs tests/luma-auth.mjs tests/luma-gallery-styles.mjs tests/luma-navigation.mjs tests/luma-prompt-catalog.mjs
+      - run: npm ci --no-audit && npm run check && npm test && node --disable-warning=ExperimentalWarning --test tests/framing.mjs tests/luma-auth.mjs tests/luma-gallery-styles.mjs tests/luma-navigation.mjs tests/luma-prompt-catalog.mjs tests/luma-ios-square.mjs
       - run: pod install --project-directory=ios
       - name: Build for iPhone
         env:
