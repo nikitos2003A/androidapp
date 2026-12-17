@@ -48,7 +48,7 @@ jobs:
         run: |
           aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
           "$aapt" dump badging Luma.apk > apk-badging.txt
-          grep -F "package: name='app.luma.assistant.studio.video' versionCode='12' versionName='0.3.7'" apk-badging.txt
+          grep -F "package: name='app.luma.assistant.studio.video' versionCode='13' versionName='0.3.8'" apk-badging.txt
           grep -F "'arm64-v8a'" apk-badging.txt
           unzip -tq Luma.apk
           unzip -l Luma.apk | grep -F 'assets/index.android.bundle'
@@ -137,7 +137,7 @@ jobs:
           BUILD_SHA: ${{ github.sha }}
         run: |
           sha256sum --check Luma.apk.sha256
-          gh release create v0.3.7-android-preview Luma.apk Luma.apk.sha256 \
+          gh release create v0.3.8-android-preview Luma.apk Luma.apk.sha256 \
             --target "$BUILD_SHA" --prerelease --latest=false \
-            --title "Luma Studio 0.3.7 для Android (тестовая версия)" \
-            --notes "Добавлен экран видео MiniMax H3 на 5 и 10 секунд. Тестовый APK устанавливается рядом с предыдущими версиями. Для живой генерации нужно подключить серверный ключ Nyxos с доступом к запросам статуса; готовый ролик на реальном сервисе не подтверждён."
+            --title "Luma Studio 0.3.8 для Android (тестовая версия)" \
+            --notes "Grok Imagine Video 1.5, около 8 секунд в 480p. Обновляет тестовый APK 0.3.7; более ранние приложения с другими ID не заменяет. Готовый ролик на платном API не проверялся."

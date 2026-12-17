@@ -15,12 +15,12 @@ export const CacheDirectory = {
   },
 };
 
-export async function exportVideo(url: string, id: string) {
+export async function exportVideo(url: string, id: string, auth?: string) {
   if (!root || !/^https:\/\//.test(url) || !/^[0-9a-f-]{36}$/.test(id) || !(await Sharing.isAvailableAsync())) throw Error("export");
   await FS.makeDirectoryAsync(root, { intermediates: true });
   const file = root + id + ".mp4";
   try {
-    const result = await FS.downloadAsync(url, file);
+    const result = await FS.downloadAsync(url, file, auth ? { headers: { Authorization: "Bearer " + auth } } : undefined);
     if (result.status !== 200 || !result.headers["Content-Type"]?.toLowerCase().startsWith("video/") &&
         !Object.entries(result.headers).some(([key, value]) => key.toLowerCase() === "content-type" && /^(video\/mp4|application\/octet-stream)(;|$)/i.test(value))) throw Error("download");
     await Sharing.shareAsync(file, { mimeType: "video/mp4", dialogTitle: "Сохранить видео Luma" });

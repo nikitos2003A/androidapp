@@ -1,6 +1,11 @@
-export const model = "minimax-h3";
+export const model = "grok-imagine-video-1.5";
+export const resolution = "480p";
+export const submitBody = (prompt: string) => ({ model, prompt, resolution });
 export const baseUrl = "https://api.nyxos.shop/v1/video/generations";
-export const validSeconds = (seconds: unknown): seconds is 5 | 10 => seconds === 5 || seconds === 10;
+export const videoSeconds = 8;
+export const validSeconds = (seconds: unknown): seconds is 8 => seconds === videoSeconds;
+export const nyxosContent = (id: string) => /^[A-Za-z0-9_-]{1,160}$/.test(id)
+  ? "https://api.nyxos.shop/v1/videos/" + id + "/content" : undefined;
 const object = (input: unknown): Record<string, unknown> =>
   input !== null && typeof input === "object" && !Array.isArray(input) ? input as Record<string, unknown> : {};
 export function newTask(input: unknown) {
@@ -17,14 +22,16 @@ export function videoUrl(value: unknown) {
       url.hostname !== "api.nyxos.shop") return url.href;
   } catch { /* malformed media URL */ }
 }
-export function taskResult(input: unknown) {
+export function taskResult(input: unknown, providerId?: string) {
   const x = object(input), data = object(x.data), output = object(data.output ?? x.output);
   const state = String(data.status ?? x.status ?? "").toLowerCase();
   if (["failed", "failure", "error", "cancelled", "canceled"].includes(state)) return { status: "failed" } as const;
   if (["queued", "submitted", "pending", "not_start", "initial"].includes(state)) return { status: "queued" } as const;
   if (["in_progress", "in-progress", "processing", "running", "preparing"].includes(state)) return { status: "in_progress" } as const;
   if (["completed", "succeeded", "success"].includes(state)) {
-    const url = videoUrl(data.url ?? x.url ?? output.url ?? data.video_url ?? x.video_url);
+    const reported = data.result_url ?? x.result_url ?? data.url ?? x.url ?? output.url ?? data.video_url ?? x.video_url;
+    const canonical = providerId && nyxosContent(providerId);
+    const url = canonical && reported === canonical ? canonical : videoUrl(reported);
     if (url) return { status: "completed", url } as const;
   }
 }
