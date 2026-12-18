@@ -5,6 +5,7 @@ const { chromium, webkit } = require(process.env.SMENLO_PLAYWRIGHT_MODULE || 'pl
 const origin = 'https://appassets.androidplatform.net';
 const web = path.resolve(__dirname,'../Smenlo/Web');
 const tests = [
+ ['Подтверждение',['Ещё','Подтверждение смен']], ['Задачи смены',['Ещё','Задачи смены']], ['Расчётные периоды',['Ещё','Расчётные периоды']],
  ['Учёт времени',['Ещё','Учёт времени']], ['Мои отметки',['Ещё','Демо · Сменить роль','Анна Смирнова','Мои отметки']],
  ['Отпуска',['Ещё','Отпуска и отгулы']], ['Передача',['Ещё','Передача смены','Новый чек-лист']],
  ['Обзор',[]], ['Панель',['Панель']], ['Бюджет',['Бюджет']],
@@ -18,11 +19,11 @@ const tests = [
  ['Тёмная тема',['Ещё','Тёмная тема']], ['Сотрудник',['Ещё','Демо · Сменить роль','Анна Смирнова']],
  ['Доступность',['Ещё','Демо · Сменить роль','Анна Смирнова','Указать']]
 ];
-const sizes = [[320,568],[375,667],[393,852],[430,932],[667,375]];
+const sizes = process.env.SMENLO_LAYOUT_SIZE ? [process.env.SMENLO_LAYOUT_SIZE.split('x').map(Number)] : [[320,568],[375,667],[393,852],[430,932],[667,375]];
 (async()=>{
  const portable=process.env.SMENLO_CHROMIUM_MODULE ? (await import(process.env.SMENLO_CHROMIUM_MODULE)).default : null;
  const engine=process.env.SMENLO_ENGINE==='webkit' ? webkit : chromium;
- const b=await engine.launch(portable ? {executablePath:await portable.executablePath(),args:portable.args,headless:true} : {headless:true});
+ const b=await engine.launch(portable ? {executablePath:await portable.executablePath(),args:portable.args,headless:true} : {headless:true,executablePath:process.env.SMENLO_CHROMIUM_EXECUTABLE,args:['--no-sandbox']});
  const results=[];
  try {
   for (const [width,height] of sizes) {
@@ -49,7 +50,7 @@ const sizes = [[320,568],[375,667],[393,852],[430,932],[667,375]];
       const nav=document.querySelector('nav');
       const sheet=document.querySelector('.shade article');
       const r=e=>{const x=e.getBoundingClientRect();return [x.left,x.top,x.right,x.bottom]};
-      const bad=[...document.querySelectorAll('main,nav,nav button,article,article input,article select,.grid .card,.actions button,.week button,.line button,.line .right')].filter(e=>{
+      const bad=[...document.querySelectorAll('main,nav,nav button,article,article input,article select,.sm-ops-date input,.sm-ops .row,.grid .card,.actions button,.week button,.line button,.line .right')].filter(e=>{
        const b=e.getBoundingClientRect();return b.width>0&&(b.left<-.6||b.right>view+.6)
       }).map(e=>[e.tagName,e.className,e.textContent.trim().slice(0,35),r(e)]);
       return {view,scroll:document.documentElement.scrollWidth,bad,nav:nav&&r(nav),sheet:sheet&&r(sheet), h:innerHeight};

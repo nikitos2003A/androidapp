@@ -1,6 +1,11 @@
 import {plusDays} from './weekly-draft.js';
 import {minutesOf} from './schedule-v12.js';
 
+export function demoId(){
+ const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+ const h=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');
+ return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-');
+}
 const fields=['stock','tasks','watch'];
 const labels={stock:'Запасы и заказ',tasks:'Незавершённые задачи',watch:'Важно для следующей смены'};
 const states={pending:'На рассмотрении',approved:'Одобрено',rejected:'Отклонено',cancelled:'Отменено'};
@@ -38,7 +43,7 @@ export function withLeave(doc,blocked){
  if(!blocked?.length)return doc;
  const availability=Object.assign(Object.create(null),doc.availability);
  for(const x of blocked){
-  if(!Object.hasOwn(doc.people||{},x.person)||!valid(x.from)||!valid(x.to)||x.from>x.to)continue;
+  if(!Object.prototype.hasOwnProperty.call(doc.people||{},x.person)||!valid(x.from)||!valid(x.to)||x.from>x.to)continue;
   const person=availability[x.person]=Object.assign(Object.create(null),availability[x.person]||{});
   for(let d=x.from,i=0;d&&d<=x.to&&i<61;d=plusDays(d,1),i++)person[d]='Не могу';
  }
@@ -49,12 +54,12 @@ export function filterTeamwork(state,person,manager){
  const records=(state?.leaves||[]).filter(x=>manager||x.person===owner);
  return {leaves:records.slice(0,200),blocked:records.filter(x=>x.status==='approved').map(({person,from,to})=>({person,from,to})),handoffs:(state?.handoffs||[]).slice(0,80)};
 }
-export function teamDemo(op,p,{doc,state={},person,manager,today,now=Date.now(),makeId=()=>crypto.randomUUID()}){
+export function teamDemo(op,p,{doc,state={},person,manager,today,now=Date.now(),makeId=demoId}){
  const actor=person||'owner', updatedAt=new Date(now).toISOString();
  let leaves=[...(state.leaves||[])],handoffs=[...(state.handoffs||[])];
  const open=l=>l.status==='pending'||l.status==='approved';
  if(op==='leave_request'){
-  if(!person||!Object.hasOwn(doc.people,person))throw Error('Заявку может подать сотрудник локации.');
+  if(!person||!Object.prototype.hasOwnProperty.call(doc.people,person))throw Error('Заявку может подать сотрудник локации.');
   const input=validateLeave(p,today);
   if(leaves.some(l=>l.person===person&&open(l)&&l.from<=input.to&&input.from<=l.to))throw Error('Заявка на этот период уже есть.');
   leaves=[{...input,id:makeId(),person,status:'pending',decisionNote:null,version:1,updatedAt},...leaves];
@@ -67,7 +72,7 @@ export function teamDemo(op,p,{doc,state={},person,manager,today,now=Date.now(),
   const status=op==='leave_approve'?'approved':op==='leave_reject'?'rejected':'cancelled';
   leaves=leaves.map(l=>l.id===r.id?{...l,status,decisionNote:validateNote(p.note,400),version:l.version+1,updatedAt}:l);
  }else if(op==='handoff_save'){
-  if(!manager&&!Object.hasOwn(doc.people,person))throw Error('Передача доступна участникам локации.');
+  if(!manager&&!Object.prototype.hasOwnProperty.call(doc.people,person))throw Error('Передача доступна участникам локации.');
   const body=validateHandoff(p,today);
   const old=handoffs.find(h=>h.id===p.id);
   if(!p.id&&handoffs.some(h=>h.person===actor&&h.date===body.date))throw Error('На эту дату уже есть ваша передача смены.');

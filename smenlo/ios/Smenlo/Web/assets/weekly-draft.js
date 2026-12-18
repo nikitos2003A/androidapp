@@ -17,7 +17,7 @@ export function monday(date){
  return dayString(d-((new Date(d).getUTCDay()+6)%7)*MS_DAY);
 }
 const isObject=x=>x&&typeof x==='object'&&!Array.isArray(x);
-const safeSet=(o,k)=>Object.hasOwn(o,k)?o[k]:undefined;
+const safeSet=(o,k)=>Object.prototype.hasOwnProperty.call(o,k)?o[k]:undefined;
 const compare=(a,b)=>a===b?0:a<b?-1:1;
 const reasons={none:'нет подходящих сотрудников',unavailable:'сотрудники недоступны',busy:'есть смена или пересечение',limit:'достигнут лимит часов',unknown:'нет отметки «Могу»',time:'время уже прошло или некорректно',mixed:'разные ограничения',cap:'достигнут предел размера черновика'};
 export function formatGap(codes){ return codes.map(c=>reasons[c]||c).join('; '); }
@@ -86,7 +86,7 @@ export function buildWeeklyDraft(doc,config,extra={}) {
     const picked=options[0];
     additions.push({...picked.item,name:picked.name,marked:picked.marked,warnings:picked.warning});
     let temp='draft-'+additions.length;
-    while(Object.hasOwn(working.shifts,temp))temp+='x';
+    while(Object.prototype.hasOwnProperty.call(working.shifts,temp))temp+='x';
     working.shifts[temp]=picked.item;
     weekly.set(picked.item.person,picked.load+picked.duration);
     assignedOnDate.add(picked.item.person);

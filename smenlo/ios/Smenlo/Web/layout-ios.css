@@ -85,3 +85,8 @@ aside { width:max-content; max-width:calc(100% - 24px); overflow-wrap:anywhere }
 .sm-handoff,.sm-handoff p { min-width:0; overflow-wrap:anywhere; }
 .sm-handoff p { white-space:pre-wrap; margin:4px 0 12px; }
 .sm-handoff textarea { height:83px; }
+
+.sm-ops,.sm-ops .txt,.sm-ops p,.sm-ops h3,.sm-ops li { min-width:0; overflow-wrap:anywhere; }
+.sm-ops .soft { white-space:normal; margin-bottom:6px; }
+.sm-ops-date { display:flex; flex-direction:column; gap:4px; min-width:0; margin-bottom:8px; }
+.sm-ops-date input { box-sizing:border-box; width:100%; min-width:0; max-width:100%; }
