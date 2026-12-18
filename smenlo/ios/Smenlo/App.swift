@@ -56,7 +56,7 @@ final class BundledSite: NSObject, WKURLSchemeHandler {
         }), let webFolder = Bundle.main.resourceURL?.appendingPathComponent("Web", isDirectory: true)
         else { fail(); return }
         let file = webFolder.appendingPathComponent(raw, isDirectory: false)
-        let types = ["html":"text/html","js":"text/javascript","css":"text/css","png":"image/png"]
+        let types = ["html":"text/html","js":"text/javascript","mjs":"text/javascript","css":"text/css","png":"image/png"]
         let ext = file.pathExtension.lowercased()
         guard let mime = types[ext], let data = try? Data(contentsOf: file) else { fail(); return }
         let encoding: String? = ext == "png" ? nil : "utf-8"
