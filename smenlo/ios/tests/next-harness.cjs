@@ -5,7 +5,7 @@ const origin='https://appassets.androidplatform.net';
 async function create(mock) {
  const portable=process.env.SMENLO_CHROMIUM_MODULE?(await import(process.env.SMENLO_CHROMIUM_MODULE)).default:null;
  const browser=await chromium.launch({executablePath:portable?await portable.executablePath():process.env.SMENLO_CHROMIUM_EXECUTABLE,args:portable?.args??['--no-sandbox'],headless:true});
- const context=await browser.newContext({viewport:{width:411,height:864},isMobile:true,hasTouch:true,locale:'ru-RU',serviceWorkers:'block'});
+ const context=await browser.newContext({viewport:{width:Number(process.env.SMENLO_WIDTH)||411,height:Number(process.env.SMENLO_HEIGHT)||864},isMobile:true,hasTouch:true,locale:'ru-RU',serviceWorkers:'block'});
  const calls=[],errors=[];
  await context.addInitScript(()=>{window.bridgeLog=[];window.Device={exportCSV(t){bridgeLog.push(['csv',t])},copy(t){bridgeLog.push(['copy',t])}}});
  await context.route('**/*',async r=>{

@@ -19,7 +19,7 @@ export function monday(date){
 const isObject=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const safeSet=(o,k)=>Object.prototype.hasOwnProperty.call(o,k)?o[k]:undefined;
 const compare=(a,b)=>a===b?0:a<b?-1:1;
-const reasons={none:'нет подходящих сотрудников',unavailable:'сотрудники недоступны',busy:'есть смена или пересечение',limit:'достигнут лимит часов',unknown:'нет отметки «Могу»',time:'время уже прошло или некорректно',mixed:'разные ограничения',cap:'достигнут предел размера черновика'};
+const reasons={none:'нет подходящих сотрудников',unavailable:'сотрудники недоступны',busy:'есть смена или пересечение',limit:'достигнут лимит часов',unknown:'нет отметки «Могу»',time:'время уже прошло или некорректно',mixed:'разные ограничения',cap:'достигнут предел размера черновика',skills:'нет доступного сотрудника со всеми допусками'};
 export function formatGap(codes){ return codes.map(c=>reasons[c]||c).join('; '); }
 
 // Count paid planned minutes on the assigned shift's start day, matching the existing calendar.
@@ -42,7 +42,7 @@ export function buildWeeklyDraft(doc,config,extra={}) {
  const until=plusDays(first,6),days=Array.from({length:7},(_,i)=>plusDays(first,i));
  const now=extra.now??Date.now(), weekly=weekLoad(doc,first,until), peopleList=Object.entries(doc.people)
   .filter(([id,p])=>id&&isObject(p)&&p.type!=='Управляющий'&&typeof p.role==='string');
- const existing=Object.entries(doc.shifts), additions=[], gaps=[], noPlan=[];
+ const existing=Object.entries(doc.shifts), additions=[], gaps=[], noPlan=[], coverage=[];
  const working={...doc,shifts:{...doc.shifts}};
  const max=limit*60;
  let dense=false;
@@ -56,13 +56,19 @@ export function buildWeeklyDraft(doc,config,extra={}) {
   const group=Object.entries(needs).filter(([role,n])=>role.trim()&&Number.isInteger(n)&&n>0)
     .sort(([x],[y])=>compare(x,y));
   for(const [role,count] of group){
-   const initial=new Set(inDate.filter(([,s])=>s.role===role).map(([,s])=>s.person)).size;
+   const roleShifts=inDate.filter(([,s])=>s.role===role);
+   const initial=new Set(roleShifts.map(([,s])=>s.person)).size;
    const needed=Math.max(0,count-initial);
-   if(!needed)continue;
-   if(group.length>25||count>500){throw Error('Проверьте размер плана: не больше 25 должностей и 500 мест в день на должность.');}
+   const raw=safeSet(extra.requirements||{},role);
+   const required=Array.isArray(raw)?[...new Set(raw.filter(x=>['opening','closing','mentor'].includes(x)))].sort(compare):[];
+   const hasSkills=id=>{const assigned=safeSet(extra.qualifications||{},id);return !required.length||Array.isArray(assigned)&&required.every(x=>assigned.includes(x));};
+   let satisfied=!required.length||roleShifts.some(([,s])=>Object.prototype.hasOwnProperty.call(doc.people,s.person)&&hasSkills(s.person));
    const shape={date,start,end,role};
    const range=interval(shape,doc.zone);
-   if(!range||range[0]<=now){gaps.push({date,role,count:needed,reasons:['time']});continue;}
+   const noteMissing=()=>{if(!satisfied&&range&&range[0]>now)coverage.push({date,role,skills:required});};
+   if(!needed){noteMissing();continue;}
+   if(group.length>25||count>500){throw Error('Проверьте размер плана: не больше 25 должностей и 500 мест в день на должность.');}
+   if(!range||range[0]<=now){gaps.push({date,role,count:needed,reasons:['time']});noteMissing();continue;}
    const matching=peopleList.filter(([,p])=>p.role===role);
    let filled=0;const why=new Set();
    for(let j=0;j<needed;j++){
@@ -79,11 +85,13 @@ export function buildWeeklyDraft(doc,config,extra={}) {
      if(check.errors.length){why.add(check.errors.some(m=>m.includes('недоступность'))?'unavailable':'busy');continue;}
      const load=weekly.get(id)||0, duration=planMinutes(item);
      if(load+duration>max){why.add('limit');continue;}
-     options.push({item,name:String(p.name||role),load,duration,marked:day==='Могу',warning:check.warnings});
+     options.push({item,name:String(p.name||role),load,duration,marked:day==='Могу',warning:check.warnings,qualified:hasSkills(id)});
     }
-    options.sort((a,b)=>a.warning.length-b.warning.length || Number(b.marked)-Number(a.marked) || a.load-b.load || compare(a.name,b.name) || compare(a.item.person,b.item.person));
+    options.sort((a,b)=>(satisfied?0:Number(b.qualified)-Number(a.qualified))||a.warning.length-b.warning.length || Number(b.marked)-Number(a.marked) || a.load-b.load || compare(a.name,b.name) || compare(a.item.person,b.item.person));
     if(!options.length)break;
     const picked=options[0];
+    if(!satisfied&&!picked.qualified&&j===needed-1){why.add('skills');break;}
+    if(picked.qualified)satisfied=true;
     additions.push({...picked.item,name:picked.name,marked:picked.marked,warnings:picked.warning});
     let temp='draft-'+additions.length;
     while(Object.prototype.hasOwnProperty.call(working.shifts,temp))temp+='x';
@@ -92,11 +100,12 @@ export function buildWeeklyDraft(doc,config,extra={}) {
     assignedOnDate.add(picked.item.person);
     filled++;
    }
+   noteMissing();
    if(filled<needed)gaps.push({date,role,count:needed-filled,reasons:[...why].sort(compare)});
   }
  }
- return {first,until,additions,gaps,noPlan,dense};
+ return {first,until,additions,gaps,noPlan,dense,coverage};
 }
 export function draftFingerprint(draft){
- return JSON.stringify([draft.first,draft.until,draft.additions.map(x=>[x.date,x.start,x.end,x.person,x.role,x.marked,x.warnings]),draft.gaps,draft.noPlan]);
+ return JSON.stringify([draft.first,draft.until,draft.additions.map(x=>[x.date,x.start,x.end,x.person,x.role,x.marked,x.warnings]),draft.gaps,draft.noPlan,draft.coverage||[]]);
 }
