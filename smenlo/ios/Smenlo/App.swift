@@ -186,8 +186,8 @@ final class SmenloViewController: UIViewController, WKNavigationDelegate {
 
     private func setTheme(_ enabled: Bool) {
         dark = enabled
-        view.backgroundColor = enabled ? UIColor(red: 14/255, green: 15/255, blue: 18/255, alpha: 1) :
-            UIColor(red: 238/255, green: 238/255, blue: 240/255, alpha: 1)
+        view.backgroundColor = enabled ? UIColor(red: 23/255, green: 27/255, blue: 33/255, alpha: 1) :
+            UIColor(red: 243/255, green: 240/255, blue: 231/255, alpha: 1)
         setNeedsStatusBarAppearanceUpdate()
     }
 
@@ -196,7 +196,7 @@ final class SmenloViewController: UIViewController, WKNavigationDelegate {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: base, withIntermediateDirectories: false)
-            let file = base.appendingPathComponent("Smenlo.csv")
+            let file = base.appendingPathComponent("Расстановка.csv")
             try ("\u{FEFF}" + value).write(to: file, atomically: true, encoding: .utf8)
             shareURL = file
             let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)

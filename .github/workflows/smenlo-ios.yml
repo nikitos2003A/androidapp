@@ -1,4 +1,4 @@
-name: Smenlo 1.7 APK and IPA
+name: Rasstanovka 1.8 APK and IPA
 on:
   push:
     branches: [smenlo-build]
@@ -36,6 +36,8 @@ jobs:
           python3 tests/patch_team.py
           python3 tests/patch_operations.py
           python3 tests/patch_release17.py
+          python3 tests/patch_brand18.py
+          cp Smenlo/BrandIcon.png Smenlo/Web/icon.png
           node --test tests/schedule.test.mjs tests/weekly-draft.test.mjs tests/shift-clock.test.mjs tests/teamwork.test.mjs tests/operations.test.mjs tests/release17.test.mjs
           swift tests/make_icon.swift Smenlo/Web/icon.png Smenlo/Assets.xcassets/AppIcon.appiconset/AppIcon.png
       - name: Build unsigned iPhone app
@@ -45,20 +47,20 @@ jobs:
         run: |
           mkdir -p Payload
           ditto "$RUNNER_TEMP/SmenloBuild/Build/Products/Release-iphoneos/Smenlo.app" Payload/Smenlo.app
-          for p in Web/index.html Web/layout-ios.css Web/layout-ios.js Web/assets/index-DDMVCfqZ.js Web/assets/schedule-v12.js Web/assets/weekly-draft.js Web/assets/shift-clock.js Web/assets/teamwork.js Web/assets/operations.js Web/assets/release17.js Assets.car; do test -s "Payload/Smenlo.app/$p"; done
+          for p in Web/index.html Web/layout-ios.css Web/layout-ios.js Web/rasstanovka.css Web/assets/index-DDMVCfqZ.js Web/assets/schedule-v12.js Web/assets/weekly-draft.js Web/assets/shift-clock.js Web/assets/teamwork.js Web/assets/operations.js Web/assets/release17.js Assets.car; do test -s "Payload/Smenlo.app/$p"; done
           plutil -lint Payload/Smenlo.app/Info.plist
           xcrun lipo Payload/Smenlo.app/Smenlo -verify_arch arm64
           test ! -e Payload/Smenlo.app/embedded.mobileprovision
           test ! -d Payload/Smenlo.app/_CodeSignature
-          zip -qry Smenlo-1.7-unsigned.ipa Payload
-          unzip -tq Smenlo-1.7-unsigned.ipa
-          shasum -a 256 Smenlo-1.7-unsigned.ipa > Smenlo-1.7-unsigned.ipa.sha256
+          zip -qry Rasstanovka-1.8-unsigned.ipa Payload
+          unzip -tq Rasstanovka-1.8-unsigned.ipa
+          shasum -a 256 Rasstanovka-1.8-unsigned.ipa > Rasstanovka-1.8-unsigned.ipa.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: Smenlo-iOS-1.7-unsigned
+          name: Rasstanovka-iOS-1.8-unsigned
           path: |
-            smenlo/ios/Smenlo-1.7-unsigned.ipa
-            smenlo/ios/Smenlo-1.7-unsigned.ipa.sha256
+            smenlo/ios/Rasstanovka-1.8-unsigned.ipa
+            smenlo/ios/Rasstanovka-1.8-unsigned.ipa.sha256
           if-no-files-found: error
           retention-days: 30
   android:
@@ -94,15 +96,17 @@ jobs:
           python3 tests/patch_team.py
           python3 tests/patch_operations.py
           python3 tests/patch_release17.py
+          python3 tests/patch_brand18.py
+          cp Smenlo/BrandIcon.png Smenlo/Web/icon.png
           node --test tests/schedule.test.mjs tests/weekly-draft.test.mjs tests/shift-clock.test.mjs tests/teamwork.test.mjs tests/operations.test.mjs tests/release17.test.mjs
-          bash Android/build.sh ../android/Smenlo-1.0.apk ../android/Smenlo-1.7-preview.apk
-          (cd ../android && sha256sum Smenlo-1.7-preview.apk > Smenlo-1.7-preview.apk.sha256)
+          bash Android/build.sh ../android/Smenlo-1.0.apk ../android/Rasstanovka-1.8-preview.apk
+          (cd ../android && sha256sum Rasstanovka-1.8-preview.apk > Rasstanovka-1.8-preview.apk.sha256)
       - uses: actions/upload-artifact@v4
         with:
-          name: Smenlo-Android-1.7-preview
+          name: Rasstanovka-Android-1.8-preview
           path: |
-            smenlo/android/Smenlo-1.7-preview.apk
-            smenlo/android/Smenlo-1.7-preview.apk.sha256
+            smenlo/android/Rasstanovka-1.8-preview.apk
+            smenlo/android/Rasstanovka-1.8-preview.apk.sha256
           if-no-files-found: error
           retention-days: 30
   publish:
@@ -114,20 +118,20 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: Smenlo-iOS-1.7-unsigned
+          name: Rasstanovka-iOS-1.8-unsigned
           path: smenlo/ios
       - uses: actions/download-artifact@v4
         with:
-          name: Smenlo-Android-1.7-preview
+          name: Rasstanovka-Android-1.8-preview
           path: smenlo/android
       - name: Place verified packages in the Smenlo folder
         run: |
-          (cd smenlo/ios && sha256sum --check Smenlo-1.7-unsigned.ipa.sha256)
-          (cd smenlo/android && sha256sum --check Smenlo-1.7-preview.apk.sha256)
+          (cd smenlo/ios && sha256sum --check Rasstanovka-1.8-unsigned.ipa.sha256)
+          (cd smenlo/android && sha256sum --check Rasstanovka-1.8-preview.apk.sha256)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- smenlo/ios/Smenlo-1.7-unsigned.ipa{,.sha256} smenlo/android/Smenlo-1.7-preview.apk{,.sha256}
+          git add -- smenlo/ios/Rasstanovka-1.8-unsigned.ipa{,.sha256} smenlo/android/Rasstanovka-1.8-preview.apk{,.sha256}
           git diff --cached --quiet && exit 0
-          git commit -m "Add verified Smenlo 1.7 packages [skip ci]"
+          git commit -m "Add verified Rasstanovka 1.8 packages [skip ci]"
           git push origin HEAD:refs/heads/smenlo-build
 

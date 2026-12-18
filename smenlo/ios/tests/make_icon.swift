@@ -11,7 +11,7 @@ guard let source = CGImageSourceCreateWithURL(input as CFURL, nil),
       let ctx = CGContext(data: nil, width: edge, height: edge, bitsPerComponent: 8, bytesPerRow: edge * 4,
                           space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
 else { fatalError("Cannot load icon") }
-ctx.setFillColor(red: 62.0/255, green: 89.0/255, blue: 201.0/255, alpha: 1)
+ctx.setFillColor(red: 35.0/255, green: 84.0/255, blue: 72.0/255, alpha: 1)
 ctx.fill(bounds)
 ctx.interpolationQuality = .high
 ctx.draw(image, in: bounds)

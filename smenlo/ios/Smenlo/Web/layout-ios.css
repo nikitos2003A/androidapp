@@ -3,8 +3,6 @@
   color-scheme: light;
 }
 html,body,#root,.app { width:100%; min-width:0; margin:0 }
-html { background:#eeeef0 }
-html:has(.app.dark) { background:#0e0f12; color-scheme:dark }
 .app {
   --side: clamp(9px, 3.4vw, 18px);
   --nav-pad: max(7px, env(safe-area-inset-bottom, 0px));

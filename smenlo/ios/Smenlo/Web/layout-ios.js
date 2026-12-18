@@ -1,5 +1,13 @@
 (() => {
   const update = () => {
+    const app = document.querySelector('.app');
+    if (app) {
+      const mode = app.classList.contains('dark') ? 'dark' : 'light';
+      if (document.documentElement.dataset.rasTheme !== mode) {
+        document.documentElement.dataset.rasTheme = mode;
+        document.querySelector('meta[name=theme-color]')?.setAttribute('content', mode === 'dark' ? '#171B21' : '#F3F0E7');
+      }
+    }
     document.querySelectorAll('.row.click').forEach(row => {
       if (row.querySelector('button,input,textarea,select,a')) return;
       row.setAttribute('role','button');
