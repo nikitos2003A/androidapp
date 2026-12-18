@@ -28,7 +28,7 @@ _.useEffect(()=>{
  smPrev.current={key,offers:next};
 },[o,n?.user.id,Ee,T,w?.offers]);
 _.useEffect(()=>{
- if(!w||!T||![`Новая смена`,`Подготовить неделю`,`Отклики сотрудников`].includes(f))return;
+ if(!w||!T||![`Новая смена`,`Подготовить неделю`,`Отклики сотрудников`,`Черновик недели`,`Проверить черновик`].includes(f))return;
  let live=true;
  const subset=i.filter(x=>x.id!==o&&x.company===w.company);
  const key=(n?.user.id||`demo`)+`:`+o;
@@ -75,11 +75,41 @@ function smActualSummary(rows,manage){
 let O=(e,t,n,r={})''')
 sub('let e=f===`Предложить смену`;return dt.length?', 'let e=f===`Предложить смену`,sm=e?{errors:[],warnings:[]}:smIssues(w,j,M);return dt.length?')
 sub('e&&W.jsx(G,{tip:`Срочное предложение на 30 минут или до начала смены`','...sm.errors.map((line,key)=>W.jsx(`p`,{className:`sm-error`,role:`alert`,children:line},`er`+key)),...sm.warnings.map((line,key)=>W.jsx(`p`,{className:`sm-warning`,children:line},`wa`+key)),!e&&otherSites.partial&&W.jsx(`small`,{children:`Не все локации доступны для проверки.`}),e&&W.jsx(G,{tip:`Срочное предложение на 30 минут или до начала смены`')
+sub('A(`График смен`),W.jsxs(`div`,{className:`line`','A(`График смен`),W.jsx(`section`,{children:W.jsx(G,{icon:cp,tip:`Распределение без публикации`,click:()=>C(`Черновик недели`,{week:SmDraft.monday(D),start:w.templates[0]?.start||`10:00`,end:w.templates[0]?.end||`18:00`,limit:`40`,strict:false,copyNeeds:false}),children:`Черновик недели`})}),W.jsxs(`div`,{className:`line`')
 sub('}else{Sh(t,{date:n,start:r,end:i,person:a,rate:M&&w.shifts[M].person===a?w.shifts[M].rate:void 0},M);','''}else{const check=smIssues(t,j,M);if(check.errors.length)throw Error(check.errors[0]);const prev=M?t.shifts[M]:null;Sh(t,{date:n,start:r,end:i,person:a,rate:prev&&prev.person===a?prev.rate:void 0},M);if(prev&&prev.person===a&&prev.date===n&&prev.start===r&&prev.end===i&&Sm12.actualMinutes(prev)!==null)t.shifts[M].actualMinutes=prev.actualMinutes;''')
 sub('M&&W.jsxs(W.Fragment,{children:[W.jsx(G,{icon:pm,click:()=>xe(()=>Tn(j)),children:`Найти замену`})','M&&W.jsxs(W.Fragment,{children:[T&&hh(j)<=E&&W.jsx(G,{click:()=>C(`Подтвердить часы`,{...j,minutes:String(Sm12.actualMinutes(j)??Sm12.planMinutes(j))}),children:`Подтвердить часы`}),W.jsx(G,{icon:pm,click:()=>xe(()=>Tn(j)),children:`Найти замену`})')
 start=b.index('case`Подготовить неделю`:')
 end=b.index('case`Моя смена`:',start)
-b=b[:start]+'''case`Подтвердить часы`:{if(!T||!w.shifts[M]||hh(w.shifts[M])>E)return an(`Часы может подтвердить управляющий после смены`);return Cn(W.jsxs(W.Fragment,{children:[W.jsx(`p`,{children:`План: `+Sm12.planMinutes(w.shifts[M])+` мин`}),O(`minutes`,`Фактически отработано, мин`,null,{type:`number`,min:0,max:1440,step:1})]}),`Подтвердить часы`,()=>ot(doc=>{const x=doc.shifts[M];if(!x||hh(x)>E)throw Error(`Смена ещё не завершена`);x.actualMinutes=Sm12.parseActual(j.minutes)},`Подтверждены часы · `+uh(j.date)));}case`Подготовить неделю`:{const preview=smCopyPreview(w);return W.jsxs(W.Fragment,{children:[W.jsx(`p`,{children:`Скопировать смены прошлой недели? Существующие смены сохранятся. Пересечения и недоступные дни будут пропущены.`}),W.jsx(`p`,{children:`Будет добавлено: `+preview.assigned+`. Пропущено: `+preview.skipped+`.`}),preview.possible>0&&W.jsx(`p`,{className:`sm-warning`,children:`В других локациях есть возможные совпадения по имени: `+preview.possible+`. Проверьте расписание перед копированием.`}),otherSites.partial&&W.jsx(`small`,{children:`Не все локации доступны для проверки.`}),k(`Скопировать`,()=>ot(doc=>{const r=smCopyPreview(doc,true);if(!r.assigned)throw Error(`Нет подходящих смен. Пропущено: `+r.skipped);be(`Добавлено: `+r.assigned+`. Пропущено: `+r.skipped)},`График скопирован`))]});}'''+b[end:]
+b=b[:start]+'''case`Подтвердить часы`:{if(!T||!w.shifts[M]||hh(w.shifts[M])>E)return an(`Часы может подтвердить управляющий после смены`);return Cn(W.jsxs(W.Fragment,{children:[W.jsx(`p`,{children:`План: `+Sm12.planMinutes(w.shifts[M])+` мин`}),O(`minutes`,`Фактически отработано, мин`,null,{type:`number`,min:0,max:1440,step:1})]}),`Подтвердить часы`,()=>ot(doc=>{const x=doc.shifts[M];if(!x||hh(x)>E)throw Error(`Смена ещё не завершена`);x.actualMinutes=Sm12.parseActual(j.minutes)},`Подтверждены часы · `+uh(j.date)));}case`Черновик недели`:{
+ if(!T)return an(`Черновик доступен управляющему`);
+ return Cn(W.jsxs(W.Fragment,{children:[
+ W.jsx(`p`,{children:`Смены подбираются по плану укомплектованности выбранной недели. Уже назначенные смены сохранятся.`}),
+ O(`week`,`Любой день нужной недели`,null,{type:`date`}),
+ O(`start`,`Начало смены`,null,{type:`time`}),O(`end`,`Окончание смены`,null,{type:`time`}),
+ O(`limit`,`Лимит часов на сотрудника за неделю`,null,{type:`number`,min:1,max:80,step:1}),
+ W.jsxs(`label`,{className:`sm-option`,children:[W.jsx(`input`,{type:`checkbox`,checked:!!j.strict,onChange:e=>h({...j,strict:e.target.checked})}),`Брать только тех, кто отметил «Могу»`]}),
+ W.jsxs(`label`,{className:`sm-option`,children:[W.jsx(`input`,{type:`checkbox`,checked:!!j.copyNeeds,onChange:e=>h({...j,copyNeeds:e.target.checked})}),`Если нет плана на день, взять потребность предыдущей недели`]}),
+ otherSites.partial&&W.jsx(`small`,{children:`Другие локации ещё проверяются или недоступны. Учитывается график выбранной локации.`})
+ ]}),`Показать черновик`,()=>{const v=SmDraft.buildWeeklyDraft(w,j,{sites:otherSites.docs});C(`Проверить черновик`,{...j,preview:v,mark:SmDraft.draftFingerprint(v)})});
+}case`Проверить черновик`:{
+ if(!T||!j.preview)return an(`Частный черновик доступен управляющему`);
+ const pv=j.preview,unfilled=pv.gaps.reduce((n,x)=>n+x.count,0);
+ return W.jsxs(W.Fragment,{children:[
+ W.jsx(`p`,{children:w.name+` · `+uh(pv.first)+`–`+uh(pv.until)}),
+ W.jsx(`p`,{children:`Предложено смен: `+pv.additions.length+` · Незаполненных мест: `+unfilled}),
+ W.jsx(`p`,{children:`Пока ничего не назначено. Публикация добавит только перечисленные смены.`}),
+ otherSites.partial&&W.jsx(`small`,{children:`Не все локации доступны для проверки.`}),
+ ...pv.additions.map((row,key)=>W.jsx(G,{tip:uh(row.date)+` · `+ig(row)+` · `+row.role+(row.marked?``:` · Нет отметки доступности`)+(row.warnings.length?` · `+row.warnings[0]:``),children:row.name},`auto-`+key)),
+ ...pv.gaps.map((row,key)=>W.jsx(`p`,{className:`sm-warning`,children:uh(row.date)+` · `+row.role+`: `+row.count+` · `+SmDraft.formatGap(row.reasons)},`gap-`+key)),
+ pv.noPlan.length>0&&W.jsx(`small`,{children:`Нет плана на `+pv.noPlan.map(x=>uh(x)).join(`, `)+`. Укажите потребность в «Укомплектованности».`}),
+ pv.additions.length>0&&k(`Опубликовать предложенные смены`,()=>ot(doc=>{
+   const live=SmDraft.buildWeeklyDraft(doc,j,{sites:otherSites.docs});
+   if(!live.additions.length||SmDraft.draftFingerprint(live)!==j.mark)throw Error(`Условия изменились. Перестройте черновик перед публикацией.`);
+   for(const {date,start,end,person} of live.additions)Sh(doc,{date,start,end,person});
+ },`Опубликован черновик недельного графика`)),
+ W.jsx(`button`,{className:`soft`,onClick:()=>C(`Черновик недели`,j),children:`Изменить параметры`})
+ ]});
+}case`Подготовить неделю`:{const preview=smCopyPreview(w);return W.jsxs(W.Fragment,{children:[W.jsx(`p`,{children:`Скопировать смены прошлой недели? Существующие смены сохранятся. Пересечения и недоступные дни будут пропущены.`}),W.jsx(`p`,{children:`Будет добавлено: `+preview.assigned+`. Пропущено: `+preview.skipped+`.`}),preview.possible>0&&W.jsx(`p`,{className:`sm-warning`,children:`В других локациях есть возможные совпадения по имени: `+preview.possible+`. Проверьте расписание перед копированием.`}),otherSites.partial&&W.jsx(`small`,{children:`Не все локации доступны для проверки.`}),k(`Скопировать`,()=>ot(doc=>{const r=smCopyPreview(doc,true);if(!r.assigned)throw Error(`Нет подходящих смен. Пропущено: `+r.skipped);be(`Добавлено: `+r.assigned+`. Пропущено: `+r.skipped)},`График скопирован`))]});}'''+b[end:]
 sub('hh(j)>E&&k(`Найти замену`,()=>Tn(j))','''Sm12.actualMinutes(j)!==null&&W.jsx(`p`,{children:`Подтверждено: `+vh(Sm12.actualMinutes(j)/60)+` · `+yh((Sm12.payoutKopecks(j)||0)/100)}),(()=>{const active=Ct.find(([,x])=>x.shift===j.k&&x.person===Ee&&x.status===`open`);return active?W.jsx(`p`,{children:smStatus(active[1])}):hh(j)>E&&k(`Найти замену`,()=>Tn(j))})()''')
 sub('t.name}),W.jsx(`progress`,{max:bt(n)||1,value:bt(r)})]},e)})})]})}function yn()', 't.name}),W.jsx(`progress`,{max:bt(n)||1,value:bt(r)})]},e)})}),smActualSummary(n,T)]})}function yn()')
 sub('after:T?t.replies.length+` откл.`:t.replies.includes(Ee)?W.jsx(H,{}):W.jsx(gp,{})','after:t.shift?(T?t.replies.length+` откл. · Открыта`:smStatus(t)):T?t.replies.length+` откл.`:t.replies.includes(Ee)?W.jsx(H,{}):W.jsx(gp,{})')
@@ -87,6 +117,6 @@ sub('!e.length&&an(ue?`Запросов на замену нет`:`Пока не
 sub('j.person===Ee?`Вы запросили замену`:k(', 'j.shift&&W.jsx(`p`,{children:smStatus(j)}),j.person===Ee?`Вы запросили замену`:k(')
 sub('click:()=>xe(()=>ot(t=>Ch(t,M,e),`Назначен сотрудник · `+et[e].name)),children:et[e]?.name', '''click:()=>C(`Подтвердить отклик`,{...j,candidate:e}),children:et[e]?.name''')
 sub('case`Материал`:return', '''case`Подтвердить отклик`:{const check=smIssues(w,{...j,person:j.candidate},j.shift);return W.jsxs(W.Fragment,{children:[W.jsx(`p`,{children:`Назначить: `+(et[j.candidate]?.name||``)+` · `+uh(j.date)+` `+ig(j)}),...check.errors.map((msg,ix)=>W.jsx(`p`,{className:`sm-error`,children:msg},ix)),...check.warnings.map((msg,ix)=>W.jsx(`p`,{className:`sm-warning`,children:msg},ix)),!check.errors.length&&k(`Подтвердить назначение`,()=>ot(t=>Ch(t,M,j.candidate),`Назначен сотрудник · `+et[j.candidate]?.name))]});}case`Материал`:return''')
-a='import * as Sm12 from "./schedule-v12.js";\n'+a
+a='import * as Sm12 from "./schedule-v12.js";\nimport * as SmDraft from "./weekly-draft.js";\n'+a
 # Preserve the original entrypoint basename for lazy chunk back-imports.
 original.write_text(a+b,encoding='utf-8')
