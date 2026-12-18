@@ -1,0 +1,79 @@
+name: Smenlo unsigned IPA
+on:
+  push:
+    branches: [smenlo-build]
+    paths: ['smenlo/**', '.github/workflows/smenlo-ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: smenlo-ios-smenlo-build
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'nikitos2003A/androidapp' && github.ref == 'refs/heads/smenlo-build'
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: smenlo/ios
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate source and prepare assets
+        run: |
+          xcodebuild -version
+          plutil -lint Smenlo/Info.plist Smenlo.xcodeproj/project.pbxproj
+          python3 tests/prepare_assets.py ../android/Smenlo-1.0.apk
+          python3 tests/verify_source.py
+          swift tests/make_icon.swift Smenlo/Web/icon.png Smenlo/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+      - name: Build unsigned iPhone app
+        run: |
+          set -o pipefail
+          xcodebuild -project Smenlo.xcodeproj -scheme Smenlo -configuration Release -destination 'generic/platform=iOS' -sdk iphoneos -derivedDataPath "$RUNNER_TEMP/SmenloBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 build
+      - name: Package and verify
+        run: |
+          mkdir -p Payload
+          ditto "$RUNNER_TEMP/SmenloBuild/Build/Products/Release-iphoneos/Smenlo.app" Payload/Smenlo.app
+          test -s Payload/Smenlo.app/Web/index.html
+          test -s Payload/Smenlo.app/Web/layout-ios.css
+          test -s Payload/Smenlo.app/Web/layout-ios.js
+          test -s Payload/Smenlo.app/Web/assets/index-DDMVCfqZ.js
+          test -s Payload/Smenlo.app/Assets.car
+          plutil -lint Payload/Smenlo.app/Info.plist
+          xcrun lipo Payload/Smenlo.app/Smenlo -verify_arch arm64
+          test ! -e Payload/Smenlo.app/embedded.mobileprovision
+          test ! -d Payload/Smenlo.app/_CodeSignature
+          zip -qry Smenlo-1.1-unsigned.ipa Payload
+          unzip -tq Smenlo-1.1-unsigned.ipa
+          shasum -a 256 Smenlo-1.1-unsigned.ipa > Smenlo-1.1-unsigned.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Smenlo-iOS-unsigned
+          path: |
+            smenlo/ios/Smenlo-1.1-unsigned.ipa
+            smenlo/ios/Smenlo-1.1-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 30
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Smenlo-iOS-unsigned
+          path: smenlo/ios
+      - name: Place verified IPA in the Smenlo folder
+        run: |
+          cd smenlo/ios
+          sha256sum --check Smenlo-1.1-unsigned.ipa.sha256
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- Smenlo-1.1-unsigned.ipa Smenlo-1.1-unsigned.ipa.sha256
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Add verified Smenlo 1.1 unsigned IPA [skip ci]"
+          git push origin HEAD:refs/heads/smenlo-build
