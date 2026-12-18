@@ -71,7 +71,12 @@ jobs:
           java-version: '17'
       - name: Build and verify Android preview
         run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK is required}}"
+          if [[ ! -x "$sdk/build-tools/35.0.0/aapt" || ! -f "$sdk/platforms/android-35/android.jar" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' -print -quit)"
+            test -x "$manager"
+            "$manager" --sdk_root="$sdk" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
           python3 tests/prepare_assets.py ../android/Smenlo-1.0.apk
           python3 tests/verify_source.py
           python3 tests/patch_bundle.py
