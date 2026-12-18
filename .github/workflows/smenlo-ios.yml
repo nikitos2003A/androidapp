@@ -22,6 +22,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Validate source and prepare assets
         run: |
           xcodebuild -version
@@ -29,7 +32,7 @@ jobs:
           python3 tests/prepare_assets.py ../android/Smenlo-1.0.apk
           python3 tests/verify_source.py
           python3 tests/patch_bundle.py
-          node --experimental-default-type=module --test tests/schedule.test.mjs
+          node --test tests/schedule.test.mjs
           swift tests/make_icon.swift Smenlo/Web/icon.png Smenlo/Assets.xcassets/AppIcon.appiconset/AppIcon.png
       - name: Build unsigned iPhone app
         run: |
@@ -69,6 +72,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Build and verify Android preview
         run: |
           sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK is required}}"
@@ -80,7 +86,7 @@ jobs:
           python3 tests/prepare_assets.py ../android/Smenlo-1.0.apk
           python3 tests/verify_source.py
           python3 tests/patch_bundle.py
-          node --experimental-default-type=module --test tests/schedule.test.mjs
+          node --test tests/schedule.test.mjs
           bash Android/build.sh ../android/Smenlo-1.0.apk ../android/Smenlo-1.2-preview.apk
           (cd ../android && sha256sum Smenlo-1.2-preview.apk > Smenlo-1.2-preview.apk.sha256)
       - uses: actions/upload-artifact@v4
