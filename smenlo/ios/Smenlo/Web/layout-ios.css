@@ -76,3 +76,9 @@ aside { width:max-content; max-width:calc(100% - 24px); overflow-wrap:anywhere }
 .sm-fact h3 { margin-top:5px }
 .sm-option { display:flex; align-items:center; gap:9px; font-size:14px; min-height:44px }
 .sm-option input { margin:0; flex:0 0 24px }
+.sm-clock { min-width:0; width:100%; overflow-wrap:anywhere; }
+.sm-clock h3 { margin-top:4px; }
+.sm-clock-details p { margin:5px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.sm-clock { min-width:0; width:100%; overflow-wrap:anywhere; }
+.sm-clock h3 { margin-top:4px; }
+.sm-clock-details p { margin:5px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
