@@ -1,0 +1,122 @@
+name: Rasstanovka Auto APK and IPA
+on:
+  push:
+    branches: [rasstanovka-auto]
+    paths: ['rasstanovka-auto/**', '.github/workflows/rasstanovka-auto.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rasstanovka-auto-build
+  cancel-in-progress: false
+
+jobs:
+  ios:
+    if: github.repository == 'nikitos2003A/androidapp' && github.ref == 'refs/heads/rasstanovka-auto'
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rasstanovka-auto/ios
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate the offline edition
+        run: |
+          plutil -lint Smenlo/Info.plist Smenlo.xcodeproj/project.pbxproj
+          bash tests/prepare_auto.sh
+          node --check Smenlo/Web/assets/index-DDMVCfqZ.js
+          node --test tests/{schedule,weekly-draft,shift-clock,teamwork,operations,release17}.test.mjs
+          swift tests/make_icon.swift Smenlo/Web/icon.png Smenlo/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+      - name: Build unsigned iPhone app
+        run: |
+          xcodebuild -project Smenlo.xcodeproj -scheme Smenlo -configuration Release -destination 'generic/platform=iOS' -sdk iphoneos -derivedDataPath "$RUNNER_TEMP/AutoBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 build
+      - name: Package and verify IPA
+        run: |
+          mkdir -p Payload
+          ditto "$RUNNER_TEMP/AutoBuild/Build/Products/Release-iphoneos/Smenlo.app" Payload/Smenlo.app
+          for p in Web/index.html Web/rasstanovka.css Web/assets/index-DDMVCfqZ.js Web/assets/operations.js Web/assets/release17.js Assets.car; do test -s "Payload/Smenlo.app/$p"; done
+          test "$(plutil -extract CFBundleIdentifier raw Payload/Smenlo.app/Info.plist)" = "ru.rasstanovka.auto"
+          xcrun lipo Payload/Smenlo.app/Smenlo -verify_arch arm64
+          test ! -e Payload/Smenlo.app/embedded.mobileprovision
+          test ! -d Payload/Smenlo.app/_CodeSignature
+          zip -qry Rasstanovka-Auto-1.0-unsigned.ipa Payload
+          unzip -tq Rasstanovka-Auto-1.0-unsigned.ipa
+          shasum -a 256 Rasstanovka-Auto-1.0-unsigned.ipa > Rasstanovka-Auto-1.0-unsigned.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rasstanovka-Auto-iOS
+          path: rasstanovka-auto/ios/Rasstanovka-Auto-1.0-unsigned.ipa*
+          if-no-files-found: error
+          retention-days: 30
+
+  android:
+    if: github.repository == 'nikitos2003A/androidapp' && github.ref == 'refs/heads/rasstanovka-auto'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: rasstanovka-auto/ios
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and verify Android preview
+        run: |
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK is required}}"
+          if [[ ! -x "$sdk/build-tools/35.0.0/aapt" || ! -f "$sdk/platforms/android-35/android.jar" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -type f -path '*/bin/sdkmanager' -print -quit)"
+            test -x "$manager"
+            "$manager" --sdk_root="$sdk" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          bash tests/prepare_auto.sh
+          node --check Smenlo/Web/assets/index-DDMVCfqZ.js
+          node --test tests/{schedule,weekly-draft,shift-clock,teamwork,operations,release17}.test.mjs
+          bash ../android/build.sh ../../smenlo/android/Smenlo-1.0.apk ../android/Rasstanovka-Auto-1.0-preview.apk
+          "$sdk/build-tools/35.0.0/aapt" dump badging ../android/Rasstanovka-Auto-1.0-preview.apk > "$RUNNER_TEMP/auto-badging.txt"
+          grep -F "package: name='ru.rasstanovka.auto.preview.v10'" "$RUNNER_TEMP/auto-badging.txt"
+          ! grep -F "android.permission.INTERNET" "$RUNNER_TEMP/auto-badging.txt"
+          (cd ../android && sha256sum Rasstanovka-Auto-1.0-preview.apk > Rasstanovka-Auto-1.0-preview.apk.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rasstanovka-Auto-Android
+          path: rasstanovka-auto/android/Rasstanovka-Auto-1.0-preview.apk*
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: [ios, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Rasstanovka-Auto-iOS
+          path: rasstanovka-auto/ios
+      - uses: actions/download-artifact@v4
+        with:
+          name: Rasstanovka-Auto-Android
+          path: rasstanovka-auto/android
+      - name: Publish both packages in their own folders
+        run: |
+          (cd rasstanovka-auto/ios && sha256sum --check Rasstanovka-Auto-1.0-unsigned.ipa.sha256)
+          (cd rasstanovka-auto/android && sha256sum --check Rasstanovka-Auto-1.0-preview.apk.sha256)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- rasstanovka-auto/ios/Rasstanovka-Auto-1.0-unsigned.ipa{,.sha256} rasstanovka-auto/android/Rasstanovka-Auto-1.0-preview.apk{,.sha256}
+          git diff --cached --quiet && exit 0
+          git commit -m "Publish Rasstanovka Auto 1.0 APK and IPA [skip ci]"
+          git push origin HEAD:refs/heads/rasstanovka-auto
